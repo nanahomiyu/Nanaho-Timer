@@ -1,0 +1,20 @@
+{
+  "appNames": {
+    "en": "Nanaho Timer",
+    "ja": "七保タイマー",
+    "zh-Hans": "七保计时器",
+    "zh-Hant": "七保計時器"
+  },
+  "displayNames": {
+    "en": "English",
+    "ja": "日本語",
+    "zh-Hans": "简体中文",
+    "zh-Hant": "繁體中文"
+  },
+  "supportedLocales": [
+    "en",
+    "zh-Hant",
+    "zh-Hans",
+    "ja"
+  ]
+}

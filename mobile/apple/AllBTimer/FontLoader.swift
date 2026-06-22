@@ -1,0 +1,89 @@
+import CoreText
+import Foundation
+import SwiftUI
+import UIKit
+
+/// Registers the bundled Inter Bold font so SwiftUI and UIKit can resolve
+/// it by family name ("Inter"). If the bundle does not contain
+/// `Inter-Bold.ttf` (because the font asset was never staged) we
+/// gracefully fall back to `.system` monospaced digits.
+///
+/// Call sites should use `FontLoader.timerFont(size:)` rather than
+/// `.custom("Inter", size: ...)` directly so fallback is consistent.
+enum FontLoader {
+    private static let lock = NSLock()
+    private static var registered: Bool = false
+    private static var bundledFontIsAvailable: Bool = false
+
+    /// Attempts to register Inter-Bold.ttf shipped inside the app bundle.
+    /// Safe to call repeatedly; only the first call does work.
+    static func registerBundledFonts() {
+        lock.lock()
+        defer { lock.unlock() }
+        if registered { return }
+        registered = true
+        guard let url = Bundle.main.url(forResource: "Inter-Bold", withExtension: "ttf") else {
+            bundledFontIsAvailable = false
+            return
+        }
+        var errorRef: Unmanaged<CFError>?
+        let ok = CTFontManagerRegisterFontsForURL(url as CFURL, .process, &errorRef)
+        if !ok {
+            bundledFontIsAvailable = false
+            return
+        }
+        bundledFontIsAvailable = true
+    }
+
+    /// True if Inter registered successfully, so the UI badge can read
+    /// "Font: Inter (bundled)" vs "Font: system fallback".
+    static var bundledFontAvailable: Bool {
+        registerBundledFonts()
+        return bundledFontIsAvailable
+    }
+
+    /// The preferred live-timer font. Drops to `.system` monospaced digits
+    /// if the bundled asset is missing — still fixed-width, still readable.
+    static func timerFont(size: CGFloat) -> Font {
+        registerBundledFonts()
+        if bundledFontIsAvailable {
+            return .custom("Inter", size: size).weight(.bold).monospacedDigit()
+        }
+        return .system(size: size, weight: .bold, design: .default).monospacedDigit()
+    }
+
+    /// The UI body font. Matches the timer face at a smaller size so the
+    /// setup screen and the live timer feel typographically unified.
+    static func uiFont(size: CGFloat, weight: Font.Weight = .regular) -> Font {
+        registerBundledFonts()
+        if bundledFontIsAvailable {
+            return .custom("Inter", size: size).weight(weight)
+        }
+        return .system(size: size, weight: weight)
+    }
+
+    /// UIKit-flavoured timer font for code paths that draw via Core
+    /// Text directly (e.g. the PiP render pipeline, which cannot use
+    /// SwiftUI's ``Font`` type because it draws into a CVPixelBuffer
+    /// CGContext). Falls back to ``.systemFont(weight:)`` when the
+    /// bundled Inter is unavailable.
+    ///
+    /// ``UIFont(name:size:)`` takes a PostScript name, *not* a family
+    /// name — SwiftUI's ``.custom("Inter", …).weight(.bold)`` resolves
+    /// via the family + style chain, but UIKit needs the exact glyph
+    /// table name. The Inter 4.0 binary registers as ``"Inter-Bold"``;
+    /// older Inter 3.x builds used ``"Inter Bold"`` (with a space).
+    /// Try both, then fall back to the family-only form on the slim
+    /// chance an even older Inter shipped a different convention.
+    static func uiKitTimerFont(size: CGFloat, weight: UIFont.Weight = .bold) -> UIFont {
+        registerBundledFonts()
+        if bundledFontIsAvailable {
+            for candidate in ["Inter-Bold", "Inter Bold", "Inter"] {
+                if let inter = UIFont(name: candidate, size: size) {
+                    return inter
+                }
+            }
+        }
+        return UIFont.systemFont(ofSize: size, weight: weight)
+    }
+}

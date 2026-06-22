@@ -1,0 +1,11 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <style name="Theme.NanahoTimer" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorPrimary">#2563EB</item>
+        <item name="colorSecondary">#2563EB</item>
+        <item name="colorPrimaryContainer">#DBE7FF</item>
+        <item name="colorOnPrimaryContainer">#0E2A75</item>
+        <item name="android:statusBarColor">@color/app_surface</item>
+        <item name="android:navigationBarColor">@color/app_surface</item>
+        <item name="android:windowBackground">@color/app_surface</item>
+    </style>
+</resources>

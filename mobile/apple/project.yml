@@ -1,0 +1,27 @@
+name: NanahoTimer
+
+options:
+  minimumXcodeGenVersion: 2.39.0
+  developmentLanguage: en
+
+settings:
+  base:
+    PRODUCT_BUNDLE_IDENTIFIER: com.nanahotimer.app
+    PRODUCT_NAME: NanahoTimer
+    MARKETING_VERSION: 1.0.0
+    CURRENT_PROJECT_VERSION: 1
+    SWIFT_VERSION: 5.9
+    INFOPLIST_FILE: AllBTimer/Info.plist
+    TARGETED_DEVICE_FAMILY: "1,2"
+    SUPPORTS_MACCATALYST: NO
+    ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+
+targets:
+  NanahoTimer:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: AllBTimer
+        excludes:
+          - Info.plist

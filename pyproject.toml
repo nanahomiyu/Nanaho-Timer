@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nanaho-timer"
+version = "1.0.0"
+description = "Nanaho Timer — cross-platform synchronized overlay timer for mobile games."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [
+  { name = "Nanaho Timer contributors" }
+]
+dependencies = [
+  # WebView2 UI shell — see docs/windows-webview-architecture.md.
+  "pywebview>=6.2",
+  # Windows ships no IANA tz database. Without ``tzdata`` on PyPI,
+  # ``zoneinfo.ZoneInfo("America/Los_Angeles")`` raises
+  # ``ZoneInfoNotFoundError`` on a clean Windows install and the
+  # launcher silently falls back to the frozen-offset tzinfo (no DST
+  # awareness). Pinning ``tzdata`` here and bundling it from the
+  # PyInstaller spec is the cross-platform contract for DST-aware
+  # timer math.
+  "tzdata>=2023.3",
+]
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]

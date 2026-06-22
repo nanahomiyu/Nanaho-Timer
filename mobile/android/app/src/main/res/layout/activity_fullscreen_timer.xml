@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Full-screen landscape timer. Designed to be handed off from the setup
+  Activity and stay on until the user backs out.
+
+  The TextView uses the platform monospace family as the XML-time fallback;
+  at runtime FullscreenTimerActivity replaces it with Inter Bold (bundled)
+  via TimerTypefaces.timerTypeface(). fontFeatureSettings="tnum" keeps
+  every digit at a fixed advance so the readout never jitters.
+
+  Two corner labels for the advanced-mode offset readouts ("SS" only)
+  sit at bottom-start and bottom-end. They stay invisible until the
+  Activity calls `renderOffsets(...)`. Padding from the screen edges
+  matches the iOS/Windows feel.
+-->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/fullscreen_background">
+
+    <TextView
+        android:id="@+id/fullscreenTimerText"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:fontFamily="monospace"
+        android:fontFeatureSettings="tnum"
+        android:includeFontPadding="false"
+        android:letterSpacing="0.04"
+        android:text="15:00:00"
+        android:textColor="@color/fullscreen_text"
+        android:textSize="96sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/fullscreenOffsetLeft"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|start"
+        android:layout_marginStart="32dp"
+        android:layout_marginBottom="24dp"
+        android:fontFamily="monospace"
+        android:fontFeatureSettings="tnum"
+        android:includeFontPadding="false"
+        android:letterSpacing="0.02"
+        android:textColor="@color/fullscreen_offset_text"
+        android:textSize="36sp"
+        android:textStyle="bold"
+        android:visibility="invisible" />
+
+    <TextView
+        android:id="@+id/fullscreenOffsetRight"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|end"
+        android:layout_marginEnd="32dp"
+        android:layout_marginBottom="24dp"
+        android:fontFamily="monospace"
+        android:fontFeatureSettings="tnum"
+        android:includeFontPadding="false"
+        android:letterSpacing="0.02"
+        android:textColor="@color/fullscreen_offset_text"
+        android:textSize="36sp"
+        android:textStyle="bold"
+        android:visibility="invisible" />
+</FrameLayout>

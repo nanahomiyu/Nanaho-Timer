@@ -1,0 +1,1131 @@
+package com.allbtimer.overlay
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.SystemClock
+import android.provider.Settings
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.SettingsBrightness
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.core.os.LocaleListCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
+import java.time.Instant
+import java.time.ZoneId
+import kotlin.math.roundToInt
+
+/**
+ * Setup screen for Nanaho Timer on Android (Compose).
+ *
+ * Top-right header chrome:
+ *  * Globe icon button -> drop-down for English / 繁體中文 / 简体中文 / 日本語.
+ *    Uses [DropdownMenu], so picking a CJK item never filters the
+ *    option list.
+ *  * Sun / moon icon button -> cycles light / dark / system. Persisted in
+ *    [ConfigStore.themeMode] and applied via
+ *    [AppCompatDelegate.setDefaultNightMode] so the entire activity tree
+ *    (including overlay views) follows the choice.
+ *
+ * The overlay HUD and fullscreen timer remain text-only; only this screen
+ * surfaces sync quality, language, theme, and battle-time controls.
+ */
+class MainActivity : AppCompatActivity() {
+    private lateinit var configStore: ConfigStore
+    private var pendingOverlayStart = false
+
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+            if (pendingOverlayStart) {
+                pendingOverlayStart = false
+                launchOverlayTimer(configStore.load())
+            }
+        }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        configStore = ConfigStore(this)
+        applyStoredLocaleIfNeeded()
+        applyTheme(configStore.themeMode)
+        SharedRemoteClock.configureWarmStart(
+            seedCache = configStore.loadOffsetCache(),
+            tzId = java.util.TimeZone.getDefault().id,
+            syncRegion = configStore.syncRegion,
+            persist = configStore::saveOffsetCache,
+        )
+        SharedRemoteClock.ensureStarted()
+
+        setContent {
+            NanahoTimerScreen(
+                configStore = configStore,
+                onStartOverlay = ::startOverlayFlow,
+                onOpenFullscreen = ::openFullscreenTimer,
+                onStopOverlay = { stopService(Intent(this, OverlayService::class.java)) },
+                onResync = { SharedRemoteClock.requestImmediateResync() },
+                onLocaleSelected = { tag ->
+                    configStore.locale = tag
+                    AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(tag))
+                },
+                onThemeSelected = { mode ->
+                    configStore.themeMode = mode
+                    applyTheme(mode)
+                },
+                onSyncRegionSelected = { region ->
+                    configStore.syncRegion = region
+                    SharedRemoteClock.setSyncRegion(region)
+                },
+            )
+        }
+    }
+
+    private fun applyStoredLocaleIfNeeded() {
+        val stored = configStore.locale
+        if (stored.isBlank()) return
+        val current = AppCompatDelegate.getApplicationLocales().toLanguageTags()
+        if (current == stored) return
+        AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(stored))
+    }
+
+    private fun applyTheme(mode: String) {
+        val nightMode = when (mode) {
+            ConfigStore.THEME_LIGHT -> AppCompatDelegate.MODE_NIGHT_NO
+            ConfigStore.THEME_DARK -> AppCompatDelegate.MODE_NIGHT_YES
+            else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+        }
+        AppCompatDelegate.setDefaultNightMode(nightMode)
+    }
+
+    private fun startOverlayFlow(config: TimerConfig) {
+        configStore.save(config)
+        if (!Settings.canDrawOverlays(this)) {
+            startActivity(
+                Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:$packageName"),
+                ),
+            )
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingOverlayStart = true
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            return
+        }
+        launchOverlayTimer(config)
+    }
+
+    private fun launchOverlayTimer(config: TimerConfig) {
+        val effectiveOffsets = effectiveOffsets(config)
+        val intent = Intent(this, OverlayService::class.java).apply {
+            putExtra(OverlayService.EXTRA_BATTLE_TIME, config.battleTime)
+            putExtra(OverlayService.EXTRA_TIME_ZONE, ZoneId.systemDefault().id)
+            putExtra(OverlayService.EXTRA_OFFSETS_MS, effectiveOffsets.toLongArray())
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(intent)
+        } else {
+            startService(intent)
+        }
+    }
+
+    private fun openFullscreenTimer(config: TimerConfig) {
+        configStore.save(config)
+        val effectiveOffsets = effectiveOffsets(config)
+        startActivity(
+            Intent(this, FullscreenTimerActivity::class.java).apply {
+                putExtra(FullscreenTimerActivity.EXTRA_BATTLE_TIME, config.battleTime)
+                putExtra(FullscreenTimerActivity.EXTRA_TIME_ZONE, ZoneId.systemDefault().id)
+                putExtra(FullscreenTimerActivity.EXTRA_OFFSETS_MS, effectiveOffsets.toLongArray())
+            },
+        )
+    }
+
+    private fun effectiveOffsets(config: TimerConfig): List<Long> {
+        if (!config.advancedModeEnabled) return emptyList()
+        return SessionTimeline.sanitizeOffsets(config.offsetsMs.map { it as Long? })
+    }
+}
+
+private data class LanguageOption(val tag: String, val displayName: String)
+
+private val LANGUAGE_OPTIONS = listOf(
+    LanguageOption("en", "English"),
+    LanguageOption("zh-Hant", "繁體中文"),
+    LanguageOption("zh-Hans", "简体中文"),
+    LanguageOption("ja", "日本語"),
+)
+
+private val LightColors = lightColorScheme(
+    primary = Color(0xFF2563EB),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFDBE7FF),
+    onPrimaryContainer = Color(0xFF0E2A75),
+    background = Color(0xFFF4F7FF),
+    surface = Color(0xFFFFFFFF),
+    onSurface = Color(0xFF182033),
+    onSurfaceVariant = Color(0xFF54627F),
+    outline = Color(0xFFD9E3F8),
+)
+
+private val DarkColors = darkColorScheme(
+    primary = Color(0xFF4F8CFF),
+    onPrimary = Color(0xFF06122B),
+    primaryContainer = Color(0xFF1E3A8A),
+    onPrimaryContainer = Color(0xFFDBE7FF),
+    background = Color(0xFF0D111A),
+    surface = Color(0xFF161B26),
+    onSurface = Color(0xFFE4ECFB),
+    onSurfaceVariant = Color(0xFFA9B5CD),
+    outline = Color(0xFF2A3448),
+)
+
+@Composable
+private fun NanahoTimerTheme(useDark: Boolean, content: @Composable () -> Unit) {
+    MaterialTheme(
+        colorScheme = if (useDark) DarkColors else LightColors,
+        content = content,
+    )
+}
+
+@Composable
+private fun NanahoTimerScreen(
+    configStore: ConfigStore,
+    onStartOverlay: (TimerConfig) -> Unit,
+    onOpenFullscreen: (TimerConfig) -> Unit,
+    onStopOverlay: () -> Unit,
+    onResync: () -> Unit,
+    onLocaleSelected: (String) -> Unit,
+    onThemeSelected: (String) -> Unit,
+    onSyncRegionSelected: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    val savedConfig = remember { configStore.load() }
+    // ``splitBattleTime`` throws ``IllegalArgumentException`` on
+    // malformed input. SharedPreferences corruption, a backup/restore
+    // from an older format, or a future rename of the persisted shape
+    // would otherwise crash the first composition before the user can
+    // recover. Fall back to ``defaultBattleTime()`` (one-hour-out
+    // round number) so the app always launches with a usable picker.
+    val savedSplit = remember(savedConfig) {
+        runCatching { SessionTimeline.splitBattleTime(savedConfig.battleTime) }
+            .getOrElse { SessionTimeline.splitBattleTime(SessionTimeline.defaultBattleTime()) }
+    }
+
+    var hour by remember { mutableStateOf(savedSplit.first) }
+    var minute by remember { mutableStateOf(savedSplit.second) }
+    var meridiem by remember { mutableStateOf(savedSplit.third) }
+
+    var advancedModeEnabled by remember { mutableStateOf(savedConfig.advancedModeEnabled) }
+    val savedOffsets = remember(savedConfig) {
+        savedConfig.offsetsMs.take(SessionTimeline.MAX_OFFSETS) +
+            List((SessionTimeline.MAX_OFFSETS - savedConfig.offsetsMs.size).coerceAtLeast(0)) { null }
+    }
+    var offsetOne by remember {
+        mutableStateOf(savedOffsets.getOrNull(0)?.toString() ?: "")
+    }
+    var offsetTwo by remember {
+        mutableStateOf(savedOffsets.getOrNull(1)?.toString() ?: "")
+    }
+    var offsetsInvalid by remember { mutableStateOf(false) }
+
+    fun parseOffsets(): List<Long>? {
+        val parsed = mutableListOf<Long>()
+        for (raw in listOf(offsetOne, offsetTwo)) {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty()) continue
+            val ms = trimmed.toLongOrNull() ?: return null
+            if (ms < -SessionTimeline.OFFSET_MS_LIMIT_MS || ms > SessionTimeline.OFFSET_MS_LIMIT_MS) {
+                return null
+            }
+            parsed.add(ms)
+        }
+        return parsed
+    }
+
+    var syncRegion by remember { mutableStateOf(configStore.syncRegion) }
+    // Overlay scale slider state (50–300 %, mirroring Windows). Dragging
+    // publishes to [OverlayScaleBus] so a running overlay resizes live;
+    // the preference persists on release, not per drag frame.
+    var overlayScale by remember { mutableStateOf(configStore.overlayScale.toFloat()) }
+    var themeMode by remember { mutableStateOf(configStore.themeMode) }
+    val systemDark = isSystemInDarkTheme()
+    val useDark = when (themeMode) {
+        ConfigStore.THEME_DARK -> true
+        ConfigStore.THEME_LIGHT -> false
+        else -> systemDark
+    }
+
+    val currentLocaleTag = AppCompatDelegate.getApplicationLocales()
+        .toLanguageTags()
+        .ifBlank { configStore.locale }
+        .ifBlank { LANGUAGE_OPTIONS.first().tag }
+
+    val status by SharedRemoteClock.status.collectAsStateWithLifecycle(initialValue = SharedRemoteClock.currentStatus())
+    // ``nowUtcMs`` is *not* collected at this scope — collecting the
+    // 100 Hz StateFlow here would drive a full-screen recomposition
+    // on every centisecond tick (HeaderRow + SubtitleAndPill +
+    // InfoCard + BattleTimeCard + StatusBlock + ActionButtons). The
+    // clock readout collects locally in ``LiveClockText`` so only
+    // that ~10-line ``Text`` invalidates per tick.
+
+    var statusOverride by remember { mutableStateOf<Pair<String, Long>?>(null) }
+    LaunchedEffect(statusOverride) {
+        val pending = statusOverride ?: return@LaunchedEffect
+        val remaining = pending.second - SystemClock.elapsedRealtime()
+        if (remaining > 0) delay(remaining)
+        statusOverride = null
+    }
+
+    var invalidTime by remember { mutableStateOf(false) }
+
+    val resyncStartedLabel = stringResource(R.string.status_resync_started)
+
+    fun currentConfig(): TimerConfig? {
+        val parsedOffsets = parseOffsets()
+        if (advancedModeEnabled && parsedOffsets == null) {
+            offsetsInvalid = true
+            return null
+        }
+        offsetsInvalid = false
+        return try {
+            val battle = SessionTimeline.composeBattleTime(hour, minute, meridiem)
+            invalidTime = false
+            TimerConfig(
+                battleTime = battle,
+                advancedModeEnabled = advancedModeEnabled,
+                offsetsMs = parsedOffsets ?: emptyList(),
+            )
+        } catch (_: IllegalArgumentException) {
+            invalidTime = true
+            null
+        }
+    }
+
+    NanahoTimerTheme(useDark = useDark) {
+        // Layered gradient instead of a flat surface — matches the June
+        // 2026 iOS glass polish so the two mobile setup screens read as
+        // siblings. Static brush, so no per-frame cost.
+        val backgroundBrush = if (useDark) {
+            Brush.verticalGradient(
+                listOf(Color(0xFF0A0E19), Color(0xFF130D1F)),
+            )
+        } else {
+            Brush.verticalGradient(
+                listOf(Color(0xFFEAF2FF), Color(0xFFF6EEFC)),
+            )
+        }
+        Box(modifier = Modifier.fillMaxSize().background(backgroundBrush)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 18.dp, vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Column(
+                    // Cap the content column so tablets read as a centred
+                    // sheet of controls instead of edge-to-edge fields.
+                    modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth(),
+                ) {
+                HeaderRow(
+                    title = stringResource(R.string.app_title),
+                    currentLocaleTag = currentLocaleTag,
+                    themeMode = themeMode,
+                    onLocaleSelected = onLocaleSelected,
+                    onThemeSelected = { mode ->
+                        themeMode = mode
+                        onThemeSelected(mode)
+                    },
+                )
+
+                Spacer(Modifier.height(8.dp))
+
+                SubtitleAndPill(
+                    subtitle = stringResource(R.string.app_subtitle),
+                    status = status,
+                    useDark = useDark,
+                )
+
+                Spacer(Modifier.height(14.dp))
+
+                InfoCard(
+                    title = stringResource(R.string.current_timezone_value, ZoneId.systemDefault().id),
+                    body = { LiveClockText() },
+                    permissionHint = if (Settings.canDrawOverlays(context))
+                        stringResource(R.string.overlay_permission_ready)
+                    else
+                        stringResource(R.string.overlay_permission_missing),
+                )
+
+                Spacer(Modifier.height(14.dp))
+
+                BattleTimeCard(
+                    hour = hour, onHourChange = { hour = it },
+                    minute = minute, onMinuteChange = { minute = it },
+                    meridiem = meridiem, onMeridiemChange = { meridiem = it },
+                )
+
+                Spacer(Modifier.height(14.dp))
+
+                OverlayScaleCard(
+                    scalePercent = overlayScale,
+                    onScaleChange = { value ->
+                        overlayScale = value
+                        OverlayScaleBus.publish(value.roundToInt())
+                    },
+                    onScaleChangeFinished = {
+                        configStore.overlayScale = overlayScale.roundToInt()
+                    },
+                )
+
+                Spacer(Modifier.height(14.dp))
+
+                AdvancedModeCard(
+                    enabled = advancedModeEnabled,
+                    onEnabledChange = { advancedModeEnabled = it },
+                    offsetOne = offsetOne,
+                    onOffsetOneChange = {
+                        offsetOne = it
+                        offsetsInvalid = false
+                    },
+                    offsetTwo = offsetTwo,
+                    onOffsetTwoChange = {
+                        offsetTwo = it
+                        offsetsInvalid = false
+                    },
+                    invalid = offsetsInvalid,
+                    battleTime = runCatching {
+                        SessionTimeline.composeBattleTime(hour, minute, meridiem)
+                    }.getOrDefault(SessionTimeline.defaultBattleTime()),
+                )
+
+                Spacer(Modifier.height(14.dp))
+
+                SyncRegionCard(
+                    region = syncRegion,
+                    onRegionSelected = { region ->
+                        syncRegion = region
+                        onSyncRegionSelected(region)
+                    },
+                )
+
+                Spacer(Modifier.height(14.dp))
+
+                StatusBlock(
+                    status = status,
+                    overrideText = statusOverride?.first,
+                    invalidTime = invalidTime,
+                )
+
+                Spacer(Modifier.height(14.dp))
+
+                ActionButtons(
+                    onStart = { currentConfig()?.let { onStartOverlay(it) } },
+                    onFullscreen = { currentConfig()?.let { onOpenFullscreen(it) } },
+                    onStop = onStopOverlay,
+                    onResync = {
+                        statusOverride = resyncStartedLabel to (SystemClock.elapsedRealtime() + 4_000L)
+                        onResync()
+                    },
+                )
+
+                Spacer(Modifier.height(14.dp))
+
+                Text(
+                    text = stringResource(
+                        if (TimerTypefaces.bundledFontAvailable(context)) R.string.font_bundled
+                        else R.string.font_fallback,
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeaderRow(
+    title: String,
+    currentLocaleTag: String,
+    themeMode: String,
+    onLocaleSelected: (String) -> Unit,
+    onThemeSelected: (String) -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+        ThemeToggleButton(themeMode = themeMode, onThemeSelected = onThemeSelected)
+        Spacer(Modifier.width(4.dp))
+        LanguageMenuButton(currentTag = currentLocaleTag, onLocaleSelected = onLocaleSelected)
+    }
+}
+
+@Composable
+private fun ThemeToggleButton(themeMode: String, onThemeSelected: (String) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { expanded = true }) {
+            val icon = when (themeMode) {
+                ConfigStore.THEME_LIGHT -> Icons.Filled.LightMode
+                ConfigStore.THEME_DARK -> Icons.Filled.DarkMode
+                else -> Icons.Filled.SettingsBrightness
+            }
+            Icon(
+                imageVector = icon,
+                contentDescription = stringResource(R.string.cd_theme),
+                tint = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            ThemeMenuItem(R.string.theme_light, ConfigStore.THEME_LIGHT, themeMode) { onThemeSelected(it); expanded = false }
+            ThemeMenuItem(R.string.theme_dark, ConfigStore.THEME_DARK, themeMode) { onThemeSelected(it); expanded = false }
+            ThemeMenuItem(R.string.theme_system, ConfigStore.THEME_SYSTEM, themeMode) { onThemeSelected(it); expanded = false }
+        }
+    }
+}
+
+@Composable
+private fun ThemeMenuItem(labelRes: Int, value: String, current: String, onPick: (String) -> Unit) {
+    DropdownMenuItem(
+        text = {
+            Text(
+                stringResource(labelRes),
+                fontWeight = if (value == current) FontWeight.Bold else FontWeight.Normal,
+            )
+        },
+        onClick = { onPick(value) },
+    )
+}
+
+@Composable
+private fun LanguageMenuButton(currentTag: String, onLocaleSelected: (String) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { expanded = true }) {
+            Icon(
+                imageVector = Icons.Filled.Language,
+                contentDescription = stringResource(R.string.cd_language),
+                tint = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            // The full LANGUAGE_OPTIONS list is rendered every time; nothing
+            // filters by what's "typed". This is the explicit fix for the
+            // AutoCompleteTextView bug where picking 繁體中文 collapsed
+            // the menu to just the typed Chinese.
+            LANGUAGE_OPTIONS.forEach { option ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            option.displayName,
+                            fontWeight = if (option.tag == currentTag) FontWeight.Bold else FontWeight.Normal,
+                        )
+                    },
+                    onClick = {
+                        onLocaleSelected(option.tag)
+                        expanded = false
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SubtitleAndPill(subtitle: String, status: ClockStatus, useDark: Boolean) {
+    Row(verticalAlignment = Alignment.Top) {
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(10.dp))
+        SyncPill(status = status, useDark = useDark)
+    }
+}
+
+@Composable
+private fun SyncPill(status: ClockStatus, useDark: Boolean) {
+    val (label, bg, fg) = pillFor(status, useDark)
+    val animBg by animateColorAsState(targetValue = bg, label = "pill_bg")
+    Box(
+        modifier = Modifier
+            .background(color = animBg, shape = RoundedCornerShape(10.dp))
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+    ) {
+        Text(label, color = fg, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun pillFor(status: ClockStatus, useDark: Boolean): Triple<String, Color, Color> {
+    val grey = if (useDark) Color(0xFF2D3447) to Color(0xFFC2CCDF) else Color(0xFFEAEEF5) to Color(0xFF3F4B66)
+    val green = if (useDark) Color(0xFF1F4A33) to Color(0xFFB7EBC9) else Color(0xFFDFF6E8) to Color(0xFF126B3A)
+    val yellow = if (useDark) Color(0xFF4A3A14) to Color(0xFFF5DAA0) else Color(0xFFFFF3D6) to Color(0xFF7A4F12)
+    val red = if (useDark) Color(0xFF4A1F1F) to Color(0xFFF0B6B6) else Color(0xFFFDE2E2) to Color(0xFF8A1F1F)
+    return when (status.state) {
+        "UNSYNCED" -> Triple(stringResource(R.string.status_searching), grey.first, grey.second)
+        "HOLDOVER" -> Triple(stringResource(R.string.status_holdover), yellow.first, yellow.second)
+        "GREEN" -> Triple(stringResource(R.string.status_locked, status.uncertaintyMs), green.first, green.second)
+        "YELLOW" -> Triple(stringResource(R.string.status_syncing_chip, status.uncertaintyMs), yellow.first, yellow.second)
+        else -> Triple(stringResource(R.string.status_degraded_chip, status.uncertaintyMs), red.first, red.second)
+    }
+}
+
+/**
+ * Shared chrome for every setup card: softer 18 dp
+ * corners, a slightly translucent surface so the background gradient
+ * glows through, and the hairline outline kept for structure. One
+ * composable so the five cards can never drift apart visually.
+ */
+@Composable
+private fun SetupCard(content: @Composable ColumnScope.() -> Unit) {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+            // ``contentColor`` MUST be set explicitly. Material3's
+            // ``contentColorFor`` only resolves the matching "on" colour
+            // when the container is *exactly* a scheme colour; the
+            // ``.copy(alpha = 0.88f)`` above breaks that equality, so it
+            // falls back to ``LocalContentColor.current`` — which defaults
+            // to ``Color.Black`` because this screen is a Box+gradient, not
+            // a Material ``Surface`` that would seed it. Without an
+            // explicit ``contentColor`` every card label would render
+            // black and vanish in dark mode.
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
+        shape = RoundedCornerShape(18.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(16.dp), content = content)
+    }
+}
+
+/**
+ * Shared section-title style for the setup cards. One composable so the
+ * four card headers (battle time, timer size, advanced mode, sync region)
+ * can never drift apart in size, weight, or colour. ``titleMedium`` reads
+ * as a proper section title above the muted ``onSurfaceVariant`` body
+ * copy, giving each card a clear three-tier hierarchy (title → value /
+ * accent → body).
+ */
+@Composable
+private fun SectionTitle(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = modifier,
+    )
+}
+
+/**
+ * Overlay-size slider mirroring the Windows overlay menu's 50–300 %
+ * scale control. Dragging resizes a running overlay live (via
+ * [OverlayScaleBus]); the value persists when the drag ends.
+ */
+@Composable
+private fun OverlayScaleCard(
+    scalePercent: Float,
+    onScaleChange: (Float) -> Unit,
+    onScaleChangeFinished: () -> Unit,
+) {
+    SetupCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SectionTitle(
+                text = stringResource(R.string.overlay_scale_label),
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                stringResource(R.string.overlay_scale_value, scalePercent.roundToInt()),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            stringResource(R.string.overlay_scale_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(6.dp))
+        Slider(
+            value = scalePercent,
+            onValueChange = onScaleChange,
+            onValueChangeFinished = onScaleChangeFinished,
+            valueRange = OverlayHudView.SCALE_MIN_PERCENT.toFloat()..OverlayHudView.SCALE_MAX_PERCENT.toFloat(),
+            // 5 % detents across the 50–300 range — the same soft-snap
+            // feel as the Windows slider without free-floating values.
+            steps = (OverlayHudView.SCALE_MAX_PERCENT - OverlayHudView.SCALE_MIN_PERCENT) / 5 - 1,
+        )
+    }
+}
+
+@Composable
+private fun InfoCard(title: String, body: @Composable () -> Unit, permissionHint: String) {
+    SetupCard {
+        // Kept at ``bodyMedium`` (not the larger ``SectionTitle`` the four
+        // control cards use) on purpose: this is the status/info card and
+        // its title is the dynamic timezone string, so a compact label
+        // reads better and won't wrap on narrow screens. ``onSurface`` is
+        // set explicitly so the colour is load-bearing here rather than
+        // relying solely on ``SetupCard``'s ``contentColor``.
+        Text(
+            title,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Spacer(Modifier.height(4.dp))
+        body()
+        Spacer(Modifier.height(8.dp))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+        Spacer(Modifier.height(8.dp))
+        Text(permissionHint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/// Live UTC-derived local clock readout. Collects ``nowUtcMs`` at this
+/// leaf scope so the 100 Hz StateFlow only invalidates this single
+/// ``Text`` instead of the whole setup screen.
+@Composable
+private fun LiveClockText() {
+    val nowUtcMs by SharedRemoteClock.nowUtcMs.collectAsStateWithLifecycle(
+        initialValue = System.currentTimeMillis(),
+    )
+    Text(
+        formatLocalClock(nowUtcMs),
+        style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+/// Live offset readout preview for the setup screen. Shows the two-digit
+/// "SS" string that the overlay/fullscreen will display for this offset,
+/// updating in real time. Mirrors the Windows ``OffsetFieldPreview``
+/// component (``ui/src/app/SetupWindow.tsx``) but without the "Preview"
+/// label — on mobile the number alone sits next to the field label to
+/// save horizontal space.
+///
+/// Leaf composable: collects ``SharedRemoteClock.nowUtcMs`` here so the
+/// 100 Hz tick only invalidates this ``Text``, not the entire setup
+/// screen. Same pattern as ``LiveClockText``.
+@Composable
+private fun OffsetPreviewText(offsetText: String, battleTime: String) {
+    val offsetMs = offsetText.trim().toLongOrNull() ?: return
+    val nowUtcMs by SharedRemoteClock.nowUtcMs.collectAsStateWithLifecycle(
+        initialValue = System.currentTimeMillis(),
+    )
+    val timeline = remember(battleTime) {
+        runCatching { SessionTimeline(battleTime = battleTime, zoneId = ZoneId.systemDefault()) }
+            .getOrNull()
+    } ?: return
+    Text(
+        timeline.formatOffsetSeconds(nowUtcMs, offsetMs),
+        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+        color = MaterialTheme.colorScheme.primary,
+    )
+}
+
+@Composable
+private fun BattleTimeCard(
+    hour: String, onHourChange: (String) -> Unit,
+    minute: String, onMinuteChange: (String) -> Unit,
+    meridiem: String, onMeridiemChange: (String) -> Unit,
+) {
+    SetupCard {
+        SectionTitle(text = stringResource(R.string.battle_time_label))
+        Spacer(Modifier.height(4.dp))
+        Text(
+            stringResource(R.string.battle_time_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ValueDropdown(
+                label = stringResource(R.string.battle_hour_label),
+                value = hour, options = SessionTimeline.hourOptions(),
+                onValueChange = onHourChange, modifier = Modifier.weight(1f),
+            )
+            ValueDropdown(
+                label = stringResource(R.string.battle_minute_label),
+                value = minute, options = SessionTimeline.minuteOptions(),
+                onValueChange = onMinuteChange, modifier = Modifier.weight(1f),
+            )
+            ValueDropdown(
+                label = stringResource(R.string.battle_meridiem_label),
+                value = meridiem, options = SessionTimeline.meridiemOptions(),
+                onValueChange = onMeridiemChange, modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun AdvancedModeCard(
+    enabled: Boolean,
+    onEnabledChange: (Boolean) -> Unit,
+    offsetOne: String,
+    onOffsetOneChange: (String) -> Unit,
+    offsetTwo: String,
+    onOffsetTwoChange: (String) -> Unit,
+    invalid: Boolean,
+    battleTime: String,
+) {
+    SetupCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SectionTitle(
+                text = stringResource(R.string.advanced_mode),
+                modifier = Modifier.weight(1f),
+            )
+            Switch(checked = enabled, onCheckedChange = onEnabledChange)
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            stringResource(R.string.advanced_mode_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (enabled) {
+            Spacer(Modifier.height(10.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OffsetFieldWithPreview(
+                    offsetText = offsetOne,
+                    onOffsetTextChange = onOffsetOneChange,
+                    label = stringResource(R.string.offset_one_label),
+                    placeholder = stringResource(R.string.offset_placeholder),
+                    battleTime = battleTime,
+                    modifier = Modifier.weight(1f),
+                )
+                OffsetFieldWithPreview(
+                    offsetText = offsetTwo,
+                    onOffsetTextChange = onOffsetTwoChange,
+                    label = stringResource(R.string.offset_two_label),
+                    placeholder = stringResource(R.string.offset_placeholder),
+                    battleTime = battleTime,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            if (invalid) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    stringResource(R.string.offset_invalid),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFFD14343),
+                )
+            }
+        }
+    }
+}
+
+/// Offset input field with a live two-digit "SS" preview next to the
+/// label. The preview is a leaf composable (``OffsetPreviewText``) so
+/// the 100 Hz clock tick only invalidates the preview ``Text``, not the
+/// ``OutlinedTextField`` or the rest of the setup screen.
+@Composable
+private fun OffsetFieldWithPreview(
+    offsetText: String,
+    onOffsetTextChange: (String) -> Unit,
+    label: String,
+    placeholder: String,
+    battleTime: String,
+    modifier: Modifier = Modifier,
+) {
+    OutlinedTextField(
+        value = offsetText,
+        onValueChange = onOffsetTextChange,
+        label = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(label, style = MaterialTheme.typography.labelSmall)
+                OffsetPreviewText(offsetText = offsetText, battleTime = battleTime)
+            }
+        },
+        placeholder = { Text(placeholder) },
+        singleLine = true,
+        modifier = modifier,
+    )
+}
+
+/**
+ * Manual NTP sync-region override. Mirrors the Windows setup screen's
+ * Region control and the Apple ``SyncRegionField``: ``Auto`` shows what
+ * timezone detection chose (e.g. "Auto (Hong Kong)"); any other choice
+ * forces the pool and fires an immediate re-sync. The override governs
+ * the NTP pool only — timer math keeps using the real OS timezone.
+ */
+@Composable
+private fun SyncRegionCard(
+    region: String,
+    onRegionSelected: (String) -> Unit,
+) {
+    SetupCard {
+        SectionTitle(text = stringResource(R.string.region_label))
+        Spacer(Modifier.height(4.dp))
+        Text(
+            stringResource(R.string.region_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(10.dp))
+        RegionDropdown(value = region, onValueChange = onRegionSelected)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RegionDropdown(value: String, onValueChange: (String) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { expanded = !expanded },
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        // ``readOnly = true`` — same no-filter contract as ValueDropdown.
+        OutlinedTextField(
+            value = regionDisplayName(value),
+            onValueChange = {},
+            readOnly = true,
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            modifier = Modifier.menuAnchor().fillMaxWidth(),
+        )
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.heightIn(max = 360.dp),
+        ) {
+            SyncRegion.VALUES.forEach { option ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            regionDisplayName(option),
+                            fontWeight = if (option == value) FontWeight.Bold else FontWeight.Normal,
+                        )
+                    },
+                    onClick = {
+                        onValueChange(option)
+                        expanded = false
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun regionDisplayName(region: String): String {
+    if (region == SyncRegion.DETECT) {
+        val detected = SyncRegion.detectedRegion(ZoneId.systemDefault().id)
+        return if (detected != null) {
+            stringResource(R.string.region_auto_detected, stringResource(regionNameRes(detected)))
+        } else {
+            stringResource(R.string.region_auto)
+        }
+    }
+    return stringResource(regionNameRes(region))
+}
+
+private fun regionNameRes(region: String): Int = when (region) {
+    "cn" -> R.string.region_cn
+    "hk" -> R.string.region_hk
+    "jp" -> R.string.region_jp
+    "tw" -> R.string.region_tw
+    "au" -> R.string.region_au
+    SyncRegion.GLOBAL -> R.string.region_global
+    else -> R.string.region_auto
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ValueDropdown(
+    label: String,
+    value: String,
+    options: List<String>,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { expanded = !expanded },
+        modifier = modifier,
+    ) {
+        // ``readOnly = true`` keeps the keyboard from appearing AND prevents
+        // the AutoComplete adapter from filtering — picking a CJK option no
+        // longer collapses the list to a single match.
+        OutlinedTextField(
+            value = value,
+            onValueChange = {},
+            readOnly = true,
+            label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            modifier = Modifier.menuAnchor().fillMaxWidth(),
+        )
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.heightIn(max = 360.dp),
+        ) {
+            options.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(option) },
+                    onClick = {
+                        onValueChange(option)
+                        expanded = false
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusBlock(status: ClockStatus, overrideText: String?, invalidTime: Boolean) {
+    val text = when {
+        invalidTime -> stringResource(R.string.status_invalid_time)
+        overrideText != null -> overrideText
+        status.state == "UNSYNCED" -> stringResource(R.string.status_sync_retry)
+        // HOLDOVER means the last sync is older than the freshness
+        // window (60s) — uncertainty may still read low because it
+        // reflects the *last* good measurement, but the wording must
+        // match what the chip says ("HOLDOVER", not "Locked"). Without
+        // this dedicated branch the body would fall through to
+        // ``status_sync_locked`` whenever ``uncertaintyMs <= 10`` and
+        // contradict the chip.
+        status.state == "HOLDOVER" -> stringResource(R.string.status_holdover_body)
+        status.uncertaintyMs <= 10.0 -> stringResource(R.string.status_sync_locked, status.uncertaintyMs)
+        status.uncertaintyMs <= 25.0 -> stringResource(R.string.status_sync_ok, status.uncertaintyMs)
+        else -> stringResource(R.string.status_sync_tightening, status.uncertaintyMs)
+    }
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
+private fun ActionButtons(
+    onStart: () -> Unit,
+    onFullscreen: () -> Unit,
+    onStop: () -> Unit,
+    onResync: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        Button(
+            onClick = onStart,
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+            shape = RoundedCornerShape(15.dp),
+        ) {
+            Text(stringResource(R.string.start_overlay), fontWeight = FontWeight.Bold)
+        }
+        OutlinedButton(
+            onClick = onFullscreen,
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+            shape = RoundedCornerShape(15.dp),
+        ) {
+            Text(stringResource(R.string.open_fullscreen_timer))
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = onStop, modifier = Modifier.weight(1f)) {
+                Text(stringResource(R.string.stop_overlay))
+            }
+            TextButton(onClick = onResync, modifier = Modifier.weight(1f)) {
+                Text(stringResource(R.string.resync_now))
+            }
+        }
+    }
+}
+
+private fun formatLocalClock(nowUtcMs: Long): String {
+    val localNow = Instant.ofEpochMilli(nowUtcMs).atZone(ZoneId.systemDefault())
+    return "%04d-%02d-%02d %02d:%02d:%02d.%02d".format(
+        localNow.year, localNow.monthValue, localNow.dayOfMonth,
+        localNow.hour, localNow.minute, localNow.second,
+        localNow.nano / 10_000_000,
+    )
+}

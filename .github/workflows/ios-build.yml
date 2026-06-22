@@ -1,0 +1,65 @@
+﻿# Build the Nanaho Timer iOS app on GitHub Actions.
+#
+# This workflow is intentionally manual-only. Fork the repo, enable Actions
+# in your fork's Settings -> Actions -> General page, then run it via the
+# Actions tab -> "iOS Build" -> "Run workflow". The build will not trigger
+# automatically on push; modify the `on:` block if you want that in your
+# own fork.
+#
+# Artifacts produced:
+#   - NanahoTimer-ios-sideload-ipa.zip: an unsigned .ipa you can sign
+#     and sideload onto a real iOS device with AltStore, Sideloadly, or
+#     your Apple Developer signing path. See setup.md for end-user
+#     install instructions.
+#
+# PiP / real-device validation still require a local Mac + a real device
+# (per docs/apple-build.md); this CI build only verifies the project
+# compiles on the iOS 26 SDK and packages a sideloadable IPA.
+
+name: iOS Build
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build iOS app
+    runs-on: macos-26
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install xcodegen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+        working-directory: mobile/apple
+
+      - name: Build and archive (unsigned)
+        run: |
+          xcodebuild -project NanahoTimer.xcodeproj \
+            -scheme NanahoTimer \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/DerivedData \
+            -archivePath build/NanahoTimer.xcarchive \
+            archive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+
+      - name: Package unsigned sideload IPA
+        run: |
+          mkdir -p build/Payload
+          cp -R build/DerivedData/Build/Products/Release-iphoneos/NanahoTimer.app build/Payload/
+          cd build
+          zip -r NanahoTimer-ios-sideload.ipa Payload
+          rm -rf Payload
+
+      - name: Upload sideload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: NanahoTimer-ios-sideload-ipa
+          path: mobile/apple/build/NanahoTimer-ios-sideload.ipa

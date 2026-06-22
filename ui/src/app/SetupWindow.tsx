@@ -1,0 +1,668 @@
+/**
+ * Setup window — feature parity with the Windows WebView2 shell
+ * (`webui/app.py`): battle-time picker, sync-quality chip + body text,
+ * timezone / synced clock tiles, timer-size segmented control,
+ * advanced-mode offsets with live preview, theme cycle + language
+ * picker (top-right), start / re-sync / order-tracker actions.
+ */
+
+import { useEffect, useRef, useState } from "react";
+import { ScaleSlider } from "../components/ScaleSlider";
+import { api, type SyncRegion, type SyncStatus } from "../lib/bridge";
+import { clockReady, utcNowMs } from "../lib/clock";
+import {
+  LOCALE_DISPLAY_NAMES,
+  SUPPORTED_LOCALES,
+  appName,
+  type Locale,
+  type Translate,
+} from "../lib/i18n";
+import { nextTheme, themeGlyph } from "../lib/theme";
+import {
+  MAX_OFFSETS,
+  OFFSET_MS_LIMIT,
+  classifyPhase,
+  formatOffsetSeconds,
+  snapUtcMsToCentisecond,
+  type Boundaries,
+} from "../lib/timer";
+import { useAppCore } from "../lib/useAppCore";
+
+const HOURS = Array.from({ length: 12 }, (_, i) =>
+  String(i + 1).padStart(2, "0"),
+);
+const MINUTES = Array.from({ length: 60 }, (_, i) =>
+  String(i).padStart(2, "0"),
+);
+
+function splitBattleTime(value: string): {
+  hour: string;
+  minute: string;
+  meridiem: string;
+} {
+  const m = value.match(/^(\d{2}):(\d{2}) (AM|PM)$/);
+  if (!m) return { hour: "08", minute: "00", meridiem: "PM" };
+  return { hour: m[1], minute: m[2], meridiem: m[3] };
+}
+
+function syncChip(
+  t: Translate,
+  sync: SyncStatus | null,
+): { text: string; cls: string } {
+  if (!sync || sync.state === "UNSYNCED") {
+    return { text: t("status_searching"), cls: "chip-grey" };
+  }
+  if (sync.state === "HOLDOVER")
+    return { text: t("status_holdover"), cls: "chip-yellow" };
+  if (sync.state === "GREEN") {
+    return { text: t("status_locked", sync.uncertaintyMs), cls: "chip-green" };
+  }
+  if (sync.state === "YELLOW") {
+    return {
+      text: t("status_syncing", sync.uncertaintyMs),
+      cls: "chip-yellow",
+    };
+  }
+  return { text: t("status_degraded", sync.uncertaintyMs), cls: "chip-red" };
+}
+
+/** Selectable region overrides, in display order. "detect" is rendered
+ *  separately as "Auto (detected)" so it stays first and dynamic. */
+const REGION_OPTIONS: SyncRegion[] = ["hk", "cn", "tw", "jp", "au", "global"];
+
+/** Human label for a pool-family key. Unknown / non-regional ("auto")
+ *  folds into "Global / Other". */
+function regionName(t: Translate, key: string): string {
+  switch (key) {
+    case "hk":
+      return t("region_hk");
+    case "cn":
+      return t("region_cn");
+    case "tw":
+      return t("region_tw");
+    case "jp":
+      return t("region_jp");
+    case "au":
+      return t("region_au");
+    default:
+      return t("region_global");
+  }
+}
+
+function syncBody(t: Translate, sync: SyncStatus | null): string {
+  if (!sync) return t("syncing_remote");
+  if (sync.kind === "manual-failed") return t("status_manual_fail");
+  if (sync.kind === "manual") {
+    if (sync.state === "UNSYNCED") return t("status_manual_fail");
+    if (sync.uncertaintyMs <= 10.0)
+      return t("status_manual_locked_body", sync.uncertaintyMs);
+    return t("status_manual_body", sync.uncertaintyMs);
+  }
+  if (sync.state === "UNSYNCED") return t("status_searching_body");
+  // HOLDOVER must not fall through to the uncertainty branches — the
+  // uncertainty reflects the *last* good sample, so "locked" body text
+  // under a HOLDOVER chip would lie (same bug class Android fixed).
+  if (sync.state === "HOLDOVER") return t("status_holdover_body");
+  if (sync.uncertaintyMs <= 10.0)
+    return t("status_locked_body", sync.uncertaintyMs);
+  if (sync.uncertaintyMs <= 25.0)
+    return t("status_syncing_body", sync.uncertaintyMs);
+  return t("status_degraded_body", sync.uncertaintyMs);
+}
+
+/** Live synced-local-time readout — isolated leaf so the rAF loop only
+ * re-renders this one text node, never the whole window. */
+function SyncedClockValue({ offsetMinutes }: { offsetMinutes: number }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    let raf = 0;
+    const tick = () => {
+      const now = utcNowMs();
+      if (now !== null && ref.current) {
+        const snapped = snapUtcMsToCentisecond(now);
+        const local = new Date(snapped + offsetMinutes * 60_000);
+        const p2 = (n: number) => String(n).padStart(2, "0");
+        ref.current.textContent =
+          `${local.getUTCFullYear()}-${p2(local.getUTCMonth() + 1)}-${p2(local.getUTCDate())} ` +
+          `${p2(local.getUTCHours())}:${p2(local.getUTCMinutes())}:${p2(local.getUTCSeconds())}.` +
+          p2(Math.floor(local.getUTCMilliseconds() / 10));
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [offsetMinutes]);
+  return (
+    <div
+      ref={ref}
+      className="timer-digits"
+      style={{ fontSize: 17, letterSpacing: "0.02em" }}
+    >
+      &nbsp;
+    </div>
+  );
+}
+
+/** Per-field live preview: shows exactly what this offset's readout
+ * displays on the overlay right now, labelled so the number is no
+ * longer a mystery ("Preview 32" instead of a bare "32 · 35"). */
+function OffsetFieldPreview({
+  offset,
+  boundaries,
+  label,
+}: {
+  offset: number | null;
+  boundaries: Boundaries | null;
+  label: string;
+}) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (offset === null || !boundaries) return;
+    let raf = 0;
+    const tick = () => {
+      const now = utcNowMs();
+      if (now !== null && ref.current) {
+        const snapped = snapUtcMsToCentisecond(now);
+        const { remainingMs } = classifyPhase(snapped, boundaries);
+        ref.current.textContent = formatOffsetSeconds(remainingMs, offset);
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [offset, boundaries]);
+  if (offset === null || !boundaries) return <span />;
+  return (
+    <span style={{ fontSize: 11, color: "var(--text-faint)" }}>
+      {label}{" "}
+      <span
+        className="timer-digits"
+        style={{ fontSize: 13, color: "var(--accent)" }}
+        ref={ref}
+      />
+    </span>
+  );
+}
+
+export function SetupWindow() {
+  const core = useAppCore();
+  const { settings, sync, boundaries, t, locale } = core;
+
+  const [picker, setPicker] = useState({
+    hour: "08",
+    minute: "00",
+    meridiem: "PM",
+  });
+  const [offsetTexts, setOffsetTexts] = useState<[string, string]>(["", ""]);
+  const [offsetError, setOffsetError] = useState(false);
+  const [resyncInFlight, setResyncInFlight] = useState(false);
+  const [sawSync, setSawSync] = useState(false);
+  const [fontBundled, setFontBundled] = useState(true);
+  const hydrated = useRef(false);
+
+  // Hydrate local edit state from settings exactly once (later pushes
+  // must not clobber in-progress edits).
+  useEffect(() => {
+    if (!settings || hydrated.current) return;
+    hydrated.current = true;
+    setPicker(splitBattleTime(settings.battle_time));
+    const offs = settings.offsets_ms;
+    setOffsetTexts([
+      offs[0] !== undefined ? String(offs[0]) : "",
+      offs[1] !== undefined ? String(offs[1]) : "",
+    ]);
+  }, [settings]);
+
+  useEffect(() => {
+    if (!sync) return;
+    setSawSync(true);
+    if (sync.kind === "manual" || sync.kind === "manual-failed")
+      setResyncInFlight(false);
+  }, [sync]);
+
+  useEffect(() => {
+    void document.fonts.ready.then(() => {
+      setFontBundled(document.fonts.check('700 16px "Inter"'));
+    });
+  }, []);
+
+  if (!settings) {
+    return (
+      <div style={{ display: "grid", placeItems: "center", height: "100%" }} />
+    );
+  }
+
+  const commitBattleTime = (next: typeof picker) => {
+    setPicker(next);
+    void api().then((b) =>
+      b.set_battle_time(`${next.hour}:${next.minute} ${next.meridiem}`),
+    );
+  };
+
+  const parseOne = (raw: string): number | null | "invalid" => {
+    const text = raw.trim();
+    if (!text) return null;
+    if (!/^-?\d+$/.test(text)) return "invalid";
+    const ms = Number(text);
+    if (
+      !Number.isSafeInteger(ms) ||
+      ms < -OFFSET_MS_LIMIT ||
+      ms > OFFSET_MS_LIMIT
+    ) {
+      return "invalid";
+    }
+    return ms;
+  };
+
+  const parseOffsets = (texts: [string, string]): number[] | null => {
+    const out: number[] = [];
+    for (const raw of texts) {
+      const parsed = parseOne(raw);
+      if (parsed === "invalid") return null;
+      if (parsed !== null) out.push(parsed);
+    }
+    return out.slice(0, MAX_OFFSETS);
+  };
+
+  const commitOffsets = (texts: [string, string]) => {
+    const parsed = parseOffsets(texts);
+    setOffsetError(parsed === null);
+    if (parsed !== null) void api().then((b) => b.set_offsets(parsed));
+  };
+
+  const chip = syncChip(t, sync);
+  const startEnabled = sawSync && clockReady();
+
+  return (
+    <div style={{ height: "100%", overflowY: "auto" }}>
+      <div
+        style={{ maxWidth: 660, margin: "0 auto", padding: "12px 26px 14px" }}
+      >
+        {/* header */}
+        <header style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <h1
+            style={{
+              flex: 1,
+              fontSize: 24,
+              fontWeight: 700,
+              margin: 0,
+              letterSpacing: "-0.01em",
+            }}
+          >
+            {appName(locale)}
+          </h1>
+          <button
+            className="btn btn-ghost btn-icon"
+            title={t("theme_tooltip")}
+            aria-label={t("theme_tooltip")}
+            onClick={() =>
+              void api().then((b) => b.set_theme(nextTheme(settings.theme)))
+            }
+          >
+            {themeGlyph(settings.theme)}
+          </button>
+          <span aria-hidden style={{ fontSize: 16, marginLeft: 4 }}>
+            🌐
+          </span>
+          <select
+            className="select"
+            style={{ width: 140 }}
+            value={locale}
+            aria-label={t("language_tooltip")}
+            onChange={(e) => {
+              // Read synchronously: React restores a controlled <select> to
+              // its prop value right after the handler returns, so reading
+              // e.target.value inside the api() promise saw the OLD locale.
+              const value = e.target.value;
+              void api().then((b) => b.set_locale(value));
+            }}
+          >
+            {SUPPORTED_LOCALES.map((loc) => (
+              <option key={loc} value={loc}>
+                {LOCALE_DISPLAY_NAMES[loc as Locale]}
+              </option>
+            ))}
+          </select>
+        </header>
+
+        {/* subtitle + sync chip */}
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 14,
+            marginTop: 6,
+          }}
+        >
+          <p
+            style={{
+              flex: 1,
+              margin: 0,
+              color: "var(--text-muted)",
+              fontSize: 13,
+            }}
+          >
+            {t("subtitle")}
+          </p>
+          <span className={`chip ${chip.cls}`}>
+            <span className="chip-dot" />
+            {resyncInFlight ? t("status_resyncing") : chip.text}
+          </span>
+        </div>
+
+        {/* info tiles */}
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "1fr 1fr",
+            gap: 10,
+            marginTop: 8,
+          }}
+        >
+          <div className="card" style={{ padding: "9px 14px" }}>
+            <div className="caption">{t("current_timezone")}</div>
+            <div style={{ marginTop: 4, fontSize: 14, fontWeight: 600 }}>
+              {boundaries?.tzLabel ?? "—"}
+            </div>
+          </div>
+          <div className="card" style={{ padding: "9px 14px" }}>
+            <div className="caption">{t("synced_local_time")}</div>
+            <div style={{ marginTop: 4 }}>
+              {boundaries ? (
+                <SyncedClockValue offsetMinutes={boundaries.tzOffsetMinutes} />
+              ) : (
+                <span style={{ color: "var(--text-faint)" }}>
+                  {t("preparing_synced_time")}
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* sync region override — compact single line; full explanation
+            lives in the hover tooltip so it never costs vertical space */}
+        <div
+          className="card"
+          style={{
+            marginTop: 8,
+            padding: "7px 14px",
+            display: "flex",
+            alignItems: "center",
+            gap: 12,
+          }}
+          title={t("region_hint")}
+        >
+          <span className="caption" style={{ flex: 1, minWidth: 0 }}>
+            {t("region_label")}
+          </span>
+          <select
+            className="select"
+            style={{ width: 180, flexShrink: 0 }}
+            value={settings.sync_region}
+            aria-label={t("region_label")}
+            title={t("region_hint")}
+            onChange={(e) => {
+              // Read synchronously — React restores a controlled <select>
+              // to its prop value before the api() promise resolves.
+              const value = e.target.value as SyncRegion;
+              void api().then((b) => b.set_sync_region(value));
+            }}
+          >
+            <option value="detect">
+              {boundaries
+                ? t(
+                    "region_auto_detected",
+                    regionName(t, boundaries.detectedRegion),
+                  )
+                : t("region_auto")}
+            </option>
+            {REGION_OPTIONS.map((key) => (
+              <option key={key} value={key}>
+                {regionName(t, key)}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* battle time picker */}
+        <section
+          className="card"
+          style={{ marginTop: 8, padding: "10px 16px 12px" }}
+        >
+          <h2 style={{ margin: 0, fontSize: 14, fontWeight: 700 }}>
+            {t("battle_start")}
+          </h2>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "1fr 1fr 1fr",
+              gap: 10,
+              marginTop: 8,
+            }}
+          >
+            <label>
+              <div className="caption" style={{ marginBottom: 5 }}>
+                {t("picker_hour")}
+              </div>
+              <select
+                className="select"
+                value={picker.hour}
+                onChange={(e) =>
+                  commitBattleTime({ ...picker, hour: e.target.value })
+                }
+              >
+                {HOURS.map((h) => (
+                  <option key={h}>{h}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <div className="caption" style={{ marginBottom: 5 }}>
+                {t("picker_minute")}
+              </div>
+              <select
+                className="select"
+                value={picker.minute}
+                onChange={(e) =>
+                  commitBattleTime({ ...picker, minute: e.target.value })
+                }
+              >
+                {MINUTES.map((m) => (
+                  <option key={m}>{m}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <div className="caption" style={{ marginBottom: 5 }}>
+                {t("picker_meridiem")}
+              </div>
+              <select
+                className="select"
+                value={picker.meridiem}
+                onChange={(e) =>
+                  commitBattleTime({ ...picker, meridiem: e.target.value })
+                }
+              >
+                <option>AM</option>
+                <option>PM</option>
+              </select>
+            </label>
+          </div>
+        </section>
+
+        {/* timer size */}
+        <section
+          className="card"
+          style={{ marginTop: 8, padding: "10px 16px 4px" }}
+        >
+          <h2 style={{ margin: 0, fontSize: 13, fontWeight: 700 }}>
+            {t("timer_size")}
+          </h2>
+          <ScaleSlider
+            value={settings.overlay_scale}
+            onPreview={(v) =>
+              void api().then((b) => b.set_overlay_scale(v, false))
+            }
+            onCommit={(v) =>
+              void api().then((b) => b.set_overlay_scale(v, true))
+            }
+          />
+        </section>
+
+        {/* advanced mode */}
+        <section
+          className="card"
+          style={{ marginTop: 8, padding: "10px 16px 12px" }}
+        >
+          <div style={{ display: "flex", alignItems: "center" }}>
+            <h2 style={{ flex: 1, margin: 0, fontSize: 14, fontWeight: 700 }}>
+              {t("advanced_mode")}
+            </h2>
+            <button
+              className="switch"
+              role="switch"
+              aria-checked={settings.advanced_mode_enabled}
+              aria-label={t("advanced_mode")}
+              onClick={() =>
+                void api().then((b) =>
+                  b.set_advanced_mode(!settings.advanced_mode_enabled),
+                )
+              }
+            />
+          </div>
+          <p
+            style={{
+              margin: "5px 0 0",
+              fontSize: 12,
+              color: "var(--text-muted)",
+            }}
+          >
+            {t("advanced_mode_hint")}
+          </p>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "1fr 1fr",
+              gap: 10,
+              marginTop: 8,
+            }}
+          >
+            {([0, 1] as const).map((i) => {
+              const parsed = parseOne(offsetTexts[i]);
+              return (
+                <label key={i}>
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "baseline",
+                      justifyContent: "space-between",
+                      marginBottom: 5,
+                      minHeight: 16,
+                    }}
+                  >
+                    <span className="caption">
+                      {t(i === 0 ? "offset_one_label" : "offset_two_label")}
+                    </span>
+                    {settings.advanced_mode_enabled && (
+                      <OffsetFieldPreview
+                        offset={typeof parsed === "number" ? parsed : null}
+                        boundaries={boundaries}
+                        label={t("offset_preview_label")}
+                      />
+                    )}
+                  </div>
+                  <input
+                    className="input"
+                    inputMode="numeric"
+                    placeholder={t("offset_placeholder")}
+                    disabled={!settings.advanced_mode_enabled}
+                    value={offsetTexts[i]}
+                    onChange={(e) => {
+                      const next: [string, string] = [...offsetTexts];
+                      next[i] = e.target.value;
+                      setOffsetTexts(next);
+                      setOffsetError(parseOffsets(next) === null);
+                    }}
+                    onBlur={() => commitOffsets(offsetTexts)}
+                  />
+                </label>
+              );
+            })}
+          </div>
+          {offsetError && (
+            <p
+              style={{
+                margin: "8px 0 0",
+                fontSize: 12,
+                color: "var(--danger)",
+              }}
+            >
+              {t("offset_invalid")}
+            </p>
+          )}
+        </section>
+
+        {/* sync body */}
+        <p
+          style={{
+            margin: "8px 2px 0",
+            fontSize: 13,
+            color: "var(--text-muted)",
+          }}
+        >
+          {syncBody(t, sync)}
+        </p>
+
+        {/* actions */}
+        <div style={{ display: "flex", gap: 10, marginTop: 10 }}>
+          <button
+            className="btn btn-primary"
+            style={{ flex: 1 }}
+            disabled={!startEnabled}
+            onClick={() => void api().then((b) => b.start_overlay())}
+          >
+            {t("start_floating_timer")}
+          </button>
+          <button
+            className="btn btn-ghost"
+            style={{ height: 46, minWidth: 120 }}
+            disabled={resyncInFlight}
+            onClick={() => {
+              setResyncInFlight(true);
+              void api().then((b) => b.resync());
+            }}
+          >
+            {resyncInFlight ? t("resync_in_flight") : t("resync")}
+          </button>
+        </div>
+        <button
+          className="btn btn-ghost"
+          style={{ width: "100%", marginTop: 8, height: 40 }}
+          onClick={() => void api().then((b) => b.open_order_tracker())}
+        >
+          {t("order_tracker_open")}
+        </button>
+
+        {/* footer */}
+        <p
+          style={{
+            margin: "8px 2px 0",
+            fontSize: 12,
+            color: "var(--text-faint)",
+          }}
+        >
+          {t("hint_double_click")}
+        </p>
+        <p
+          style={{
+            margin: "3px 2px 0",
+            fontSize: 12,
+            color: "var(--text-faint)",
+          }}
+        >
+          {fontBundled ? t("font_bundled") : t("font_fallback")}
+        </p>
+      </div>
+    </div>
+  );
+}

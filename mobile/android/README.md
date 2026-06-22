@@ -1,0 +1,82 @@
+# Android App
+
+This folder contains the native Android overlay app for Nanaho Timer.
+It mirrors the Windows and Apple timing contracts byte-for-byte (same
+NTP pool, same falseticker thresholds, same centisecond snap).
+
+## Setup screen
+
+Jetpack Compose with Material 3 light + dark colour schemes. Top-right
+header chrome carries:
+
+- ☀ / ☾ / ◑ — light / dark / system theme toggle (persisted)
+- 🌐 — language picker drop-down (`English / 繁體中文 / 简体中文 / 日本語`)
+
+Battle-time pickers are `ExposedDropdownMenuBox` (hour / minute / AM-PM).
+A "Re-sync" button triggers an immediate manual NTP round.
+
+**Overlay scale slider** (50–300 %) mirrors the Windows control.
+`ConfigStore.overlayScale` (clamped int percent, default 100) +
+`OverlayHudView.applyScale` scale text sizes AND padding together so the
+box hugs the digits at every scale. Live resize goes through
+`OverlayScaleBus` (in-process StateFlow); persists on release.
+
+**Sync Region** picker (`SyncRegion.kt`) — manual NTP pool override
+(`detect` / `cn` / `hk` / `jp` / `tw` / `au` / `global`) for VPN /
+travel cases. Overrides the pool in cold start AND steady state; fires
+an immediate re-sync on change. NTP-pool-only — timer math always uses
+the real OS timezone.
+
+Persisted `battleTime` is parsed defensively — if the SharedPreferences
+value is malformed (corruption, restore from older format) the picker
+falls back to `defaultBattleTime()` instead of crashing first composition.
+
+## Live timer surfaces
+
+Two surfaces share a single `SharedRemoteClock` `nowUtcMs` `StateFlow`:
+
+- **`OverlayService`** — narrow top-center HUD via `TYPE_APPLICATION_OVERLAY`,
+  `FLAG_NOT_FOCUSABLE | FLAG_NOT_TOUCHABLE`. Foreground service so Android
+  doesn't kill it. Returns `START_REDELIVER_INTENT` so a sticky restart
+  re-delivers the original `EXTRA_BATTLE_TIME` rather than falling back
+  to a default.
+- **`FullscreenTimerActivity`** — landscape full-screen mode for a
+  second device.
+
+Both surfaces register a `BroadcastReceiver` for
+`Intent.ACTION_TIMEZONE_CHANGED`; on receipt the `SessionTimeline` is
+rebuilt against `ZoneId.systemDefault()` so a mid-session zone change
+(travel, OS settings edit) reinterprets the battle wall-clock against
+the new zone.
+
+## NTP sync
+
+`NtpSyncClient` and `DisciplinedClock` mirror the Python `core.sync`
+implementation. Cold start probes a regional pool keyed off
+`ZoneId.systemDefault()` (`cn` / `hk` / `jp` / `tw` / `au`); widens to
+the universal `auto` pool when fewer than 3 servers agreed. Per-address
+NTP probe regenerates the transmit timestamp inside the
+`InetAddress.getAllByName` loop so dual-stack hosts don't get the IPv4
+fallback's `delay` inflated by the IPv6 attempt's timeout.
+
+## Build
+
+See [docs/android-build.md](../../docs/android-build.md) for the
+full build + install commands.
+
+## Key files
+
+- `AndroidManifest.xml`: required permissions and service declarations
+- `MainActivity.kt`: setup screen + permission flow + service launch
+- `OverlayService.kt`: overlay HUD with timezone-change receiver
+- `OverlayHudView.kt`: the rectangular HUD widget (scale-aware)
+- `OverlayScaleBus.kt`: in-process StateFlow for live overlay scale changes
+- `FullscreenTimerActivity.kt`: full-screen landscape surface with
+  timezone-change receiver
+- `SharedRemoteClock.kt`: single 100 Hz `nowUtcMs` `StateFlow`
+- `DisciplinedClock.kt` / `NtpSyncClient.kt`: NTP discipline mirroring Python
+- `SessionTimeline.kt`: absolute-boundary phase math, defensive parser
+- `SyncRegion.kt`: manual NTP pool override (detect/cn/hk/jp/tw/au/global)
+- `ConfigStore.kt`: SharedPreferences wrapper (battle time, locale, theme,
+  overlay scale, sync region, warm-start offset cache)
+- `TimerTypefaces.kt`: Inter Bold loader from `assets/fonts/`

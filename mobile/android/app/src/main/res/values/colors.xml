@@ -1,0 +1,10 @@
+<resources>
+    <color name="app_surface">#F4F7FF</color>
+    <color name="overlay_box">#FF0B0E15</color>
+    <color name="overlay_border">#FF3C4E70</color>
+    <color name="overlay_text">#FFF8FBFF</color>
+    <color name="overlay_offset_text">#FF9CB1D4</color>
+    <color name="fullscreen_background">#FF0D111A</color>
+    <color name="fullscreen_text">#FFF8FBFF</color>
+    <color name="fullscreen_offset_text">#FF9CB1D4</color>
+</resources>

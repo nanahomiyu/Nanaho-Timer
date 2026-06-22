@@ -1,0 +1,54 @@
+﻿# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+.venv/
+
+# Build outputs
+build/
+dist/
+*.exe
+*.apk
+*.ipa
+
+# Android / Gradle
+.gradle/
+**/build/
+mobile/android/local.properties
+mobile/android/.idea/
+
+# Apple / Xcode
+mobile/apple/build/
+mobile/apple/DerivedData/
+mobile/apple/*.xcodeproj/
+mobile/apple/*.xcworkspace/
+
+# Signing — never commit
+*.keystore
+*.jks
+mobile/android/keystore.properties
+*.mobileprovision
+
+# Editor / OS noise
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Environment and secrets
+.env
+.env.*
+
+# Frontend (ui/). node_modules + Vite output are generated; ui/public/
+# subdirs are sync-assets.mjs output — the Python assets at
+# src/allb_timer/assets stay the single committed source.
+ui/node_modules/
+ui/dist/
+ui/public/fonts/
+ui/public/orders/
+ui/public/app-icon.png
+ui/tsconfig.tsbuildinfo

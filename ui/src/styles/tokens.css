@@ -1,0 +1,155 @@
+/* Design tokens — "dark instrument panel" direction.
+ *
+ * Every component consumes these variables; no hardcoded palette values
+ * outside this file. Both themes are designed intentionally (the light
+ * theme is not an inverted afterthought). Theme switching swaps the
+ * `data-theme` attribute on <html>; `system` resolves in lib/theme.ts.
+ */
+
+:root {
+  /* type */
+  --font-timer: "Inter", "Consolas", monospace;
+  --font-body: "Segoe UI", system-ui, sans-serif;
+
+  /* scale */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --duration-fast: 120ms;
+  --duration-normal: 220ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* fixed timer-surface colours (platform-stable, theme-independent —
+     the floating overlay box must look identical in both themes,
+     matching Android/Apple) */
+  --overlay-bg: #0f141f;
+  --overlay-border: #2a3448;
+  --overlay-text: #f8fbff;
+  --overlay-colon: #a6bde6;
+  --overlay-muted: #9cb1d4;
+
+  /* side accents (order tracker) */
+  --us: #3b82f6;
+  --enemy: #f05252;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0c111c;
+  --bg-raised: #121826;
+  --panel: #161d2e;
+  --panel-2: #1b2336;
+  --panel-hover: #222b40;
+  --border: #273149;
+  --border-strong: #34405e;
+  --text: #eef3fc;
+  --text-muted: #93a1be;
+  --text-faint: #5a6680;
+
+  --accent: #3b82f6;
+  --accent-hover: #5694f8;
+  --accent-press: #2563eb;
+  --accent-text: #ffffff;
+  --accent-soft: rgba(59, 130, 246, 0.14);
+  --focus-ring: rgba(86, 148, 248, 0.55);
+
+  --green-bg: #14342a;
+  --green-text: #6fe2a8;
+  --yellow-bg: #3c3116;
+  --yellow-text: #f3cf7e;
+  --red-bg: #41201f;
+  --red-text: #f5a3a0;
+  --grey-bg: #232c41;
+  --grey-text: #aab6cf;
+
+  --danger: #ef4444;
+  --danger-hover: #dc2626;
+
+  --tl-bg: #0f141f;
+  --tl-panel: #161d2b;
+  --tl-ruler: #121826;
+  --tl-grid: #27314a;
+  --tl-axis: #8595b5;
+  --tl-now: #f8fbff;
+  --tl-now-text: #0f141f;
+  --tl-two-min: #f5a524;
+  --tl-empty: #5a6680;
+  --tl-label: #d5ddee;
+  --tl-sub: #93a1be;
+  --tl-prep-us: #3b5a8f;
+  --tl-prep-enemy: #8f4a52;
+  --tl-ended: #39435a;
+  --tl-queued: #6b7894;
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 24px rgba(0, 0, 0, 0.28);
+  --shadow-pop: 0 8px 40px rgba(0, 0, 0, 0.55);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #eef1f7;
+  --bg-raised: #e6eaf3;
+  --panel: #ffffff;
+  --panel-2: #f5f7fc;
+  --panel-hover: #eef2f9;
+  --border: #d9dfec;
+  --border-strong: #c2cbde;
+  --text: #16202f;
+  --text-muted: #5b6880;
+  --text-faint: #94a0b8;
+
+  --accent: #2563eb;
+  --accent-hover: #1d4fd7;
+  --accent-press: #1a45bd;
+  --accent-text: #ffffff;
+  --accent-soft: rgba(37, 99, 235, 0.1);
+  --focus-ring: rgba(37, 99, 235, 0.45);
+
+  --green-bg: #d7f4e3;
+  --green-text: #126b3a;
+  --yellow-bg: #ffecc2;
+  --yellow-text: #7a4f12;
+  --red-bg: #fbd5d5;
+  --red-text: #8a1f1f;
+  --grey-bg: #e1e6f1;
+  --grey-text: #3f4b66;
+
+  --danger: #dc2626;
+  --danger-hover: #b91c1c;
+
+  --tl-bg: #eef1f8;
+  --tl-panel: #ffffff;
+  --tl-ruler: #e4e9f4;
+  --tl-grid: #d4dae8;
+  --tl-axis: #6b7896;
+  --tl-now: #0f141f;
+  --tl-now-text: #f8fbff;
+  --tl-two-min: #c2410c;
+  --tl-empty: #94a0b8;
+  --tl-label: #1f2a40;
+  --tl-sub: #5b6880;
+  --tl-prep-us: #a8c4f0;
+  --tl-prep-enemy: #f2b8bc;
+  --tl-ended: #c7cfdf;
+  --tl-queued: #9aa5bc;
+
+  --shadow-card:
+    0 1px 2px rgba(22, 32, 47, 0.06), 0 6px 24px rgba(22, 32, 47, 0.07);
+  --shadow-pop: 0 8px 40px rgba(22, 32, 47, 0.22);
+}
+
+/* Locale-aware body stacks: route CJK through Microsoft's curated
+ * ClearType chain (same rationale as the legacy Segoe UI fix — but in
+ * Chromium/DirectWrite even mixed-script text shapes correctly). */
+:root[lang="zh-Hant"] {
+  --font-body:
+    "Segoe UI", "Microsoft JhengHei UI", "Microsoft JhengHei", system-ui,
+    sans-serif;
+}
+:root[lang="zh-Hans"] {
+  --font-body:
+    "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+}
+:root[lang="ja"] {
+  --font-body: "Segoe UI", "Yu Gothic UI", "Meiryo UI", system-ui, sans-serif;
+}
