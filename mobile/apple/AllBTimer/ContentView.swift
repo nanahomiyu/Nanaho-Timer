@@ -34,8 +34,10 @@ struct ContentView: View {
     @StateObject private var localization = LocalizationManager.shared
     @StateObject private var theme = ThemeManager.shared
     @Environment(\.colorScheme) private var colorScheme
+    #if os(iOS)
     @State private var showingFullscreen = false
     @State private var showingPiPCard = false
+    #endif
     /// One-shot snapshot of the bundled-font-available bool, captured
     /// after ``FontLoader.registerBundledFonts()`` resolves in the
     /// ``.task`` below. Held as ``@State`` so the footer Text picks up
@@ -43,6 +45,10 @@ struct ContentView: View {
     /// the FontLoader returned, but does NOT cause 100 Hz invalidation
     /// the way observing ``SharedRemoteClock`` would.
     @State private var bundledFontReady: Bool = false
+    /// Collapsed state of the manual-calibration section (collapsed by
+    /// default; lives near the bottom of the screen).
+    @State private var calibrationExpanded = false
+    #if os(iOS)
     // Captured at button-tap time so the `.sheet` / `.fullScreenCover`
     // bodies never re-read `model.composedBattleTime` during every clock
     // tick — that would re-publish view-model state from inside a view
@@ -53,6 +59,7 @@ struct ContentView: View {
     /// mode rather than a moving target the user can mid-edit while the
     /// sheet is up.
     @State private var presentedOffsets: [Int64] = []
+    #endif
 
     private var isDark: Bool {
         switch theme.mode {
@@ -76,6 +83,7 @@ struct ContentView: View {
                     pickerCard
                     statusRow
                     actionButtons
+                    calibrationCard
                     footer
                 }
                 .padding(20)
@@ -97,27 +105,61 @@ struct ContentView: View {
             bundledFontReady = FontLoader.bundledFontAvailable
             await model.bootstrap()
         }
+        #if os(macOS)
+        // Stream setup edits to a live floating overlay in real time, the
+        // macOS analogue of the Windows live overlay and the iOS PiP
+        // reconfigure: battle time, show-ms, frame rate, and advanced-mode
+        // offsets. Scale rides its own slider path (``updateScale``),
+        // calibration is folded into ``SharedRemoteClock``, and timezone
+        // changes are handled by the overlay's own observer, so none of those
+        // are watched here. No-op while the overlay is hidden.
+        .modifier(
+            MacOverlayLiveRefresh(inputKey: macOverlayInputKey, action: refreshMacOverlay),
+        )
+        #endif
+        #if os(iOS)
         .fullScreenCover(isPresented: $showingFullscreen) {
             if let battleTime = presentedBattleTime {
                 FullscreenTimerView(
                     battleTime: battleTime,
                     timeZoneId: model.timeZoneId,
                     offsetsMs: presentedOffsets,
+                    showMs: model.showMs,
                     onDismiss: { showingFullscreen = false },
                 )
             }
         }
         .sheet(isPresented: $showingPiPCard) {
             if let battleTime = presentedBattleTime {
+                let recommendedPipSize = PiPTimerController.defaultPipSize()
                 PiPTimerSheet(
                     battleTime: battleTime,
                     timeZoneId: model.timeZoneId,
                     pipFrameRate: model.pipFrameRate,
                     offsetsMs: presentedOffsets,
+                    showMs: model.showMs,
+                    // The sheet derives its initial size + override flag from
+                    // these two; ``pipSizeOverride`` is already sanitised in
+                    // the model and the preset is step-aligned.
+                    pipSizeOverride: model.pipSizeOverride,
+                    recommendedPipSize: recommendedPipSize,
+                    pipOffsetScale: model.pipOffsetScale,
+                    pipOffsetLayout: model.pipOffsetLayout,
+                    // nil => reset to the per-device recommended size.
+                    onPipSizeChange: { newSize in
+                        if let newSize {
+                            model.setPipSize(newSize)
+                        } else {
+                            model.resetPipSize()
+                        }
+                    },
+                    onPipOffsetScaleChange: { model.setPipOffsetScale($0) },
+                    onPipOffsetLayoutChange: { model.setPipOffsetLayout($0) },
                     onDismiss: { showingPiPCard = false },
                 )
             }
         }
+        #endif
     }
 
     // MARK: Header
@@ -150,7 +192,7 @@ struct ContentView: View {
     private var contextTiles: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top) {
-                Text(localization.t("subtitle"))
+                Text(localization.t(subtitleKey))
                     .font(FontLoader.uiFont(size: 12))
                     .foregroundStyle(bodyColor)
                 Spacer(minLength: 12)
@@ -190,7 +232,7 @@ struct ContentView: View {
 
             HStack(alignment: .top, spacing: 10) {
                 PiPFrameRateField(
-                    label: localization.t("pip_frame_rate"),
+                    label: localization.t(frameRateLabelKey),
                     selection: $model.pipFrameRate,
                     isDark: isDark,
                 )
@@ -203,6 +245,42 @@ struct ContentView: View {
             Text(localization.t("region_hint"))
                 .font(FontLoader.uiFont(size: 11))
                 .foregroundStyle(bodyColor)
+
+            cardDivider
+
+            #if os(macOS)
+            // Overlay-size slider (macOS only): rescales the floating
+            // overlay 50–300 %, the desktop analogue of the Windows overlay
+            // menu's live-resize slider and the Android scale bus. iOS sizes
+            // its PiP card via explicit Width/Height in the PiP sheet instead.
+            OverlaySizeSection(model: model, isDark: isDark, titleColor: titleColor, bodyColor: bodyColor)
+
+            cardDivider
+            #endif
+
+            // "Show ms" toggle. Off → the PiP card + fullscreen timer drop
+            // the centisecond field to MM:SS (the fixed PiP buffer keeps
+            // its size and the shorter line recentres automatically).
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .center) {
+                    Text(localization.t("show_ms_label"))
+                        .font(FontLoader.uiFont(size: 14, weight: .bold))
+                        .foregroundStyle(titleColor)
+                    Spacer(minLength: 8)
+                    Toggle(
+                        "",
+                        isOn: Binding(
+                            get: { model.showMs },
+                            set: { model.setShowMs($0) },
+                        ),
+                    )
+                    .labelsHidden()
+                    .tint(GlassPalette.accent)
+                }
+                Text(localization.t("show_ms_hint"))
+                    .font(FontLoader.uiFont(size: 11))
+                    .foregroundStyle(bodyColor)
+            }
 
             cardDivider
 
@@ -253,6 +331,7 @@ struct ContentView: View {
 
     private var actionButtons: some View {
         VStack(spacing: 10) {
+            #if os(iOS)
             PrimaryButton(title: localization.t("start_pip")) {
                 guard let battleTime = model.commit() else { return }
                 presentedBattleTime = battleTime
@@ -265,7 +344,90 @@ struct ContentView: View {
                 presentedOffsets = model.effectiveOffsets
                 showingFullscreen = true
             }
+            #else
+            // macOS replaces the iOS PiP card with a clean always-on-top
+            // floating overlay window (the Windows model). "Start overlay"
+            // shows / refreshes it with the committed battle time + the
+            // current display settings; "Stop overlay" hides it.
+            // Calibration is folded into ``SharedRemoteClock.nowUtcMs``
+            // centrally, so the overlay only needs battle time, zone,
+            // offsets, show-ms, and the frame-rate cap.
+            PrimaryButton(title: localization.t("start_overlay")) {
+                guard let battleTime = model.commit() else { return }
+                MacOverlayController.shared.show(
+                    battleTime: battleTime,
+                    timeZoneId: model.timeZoneId,
+                    offsetsMs: model.effectiveOffsets,
+                    showMs: model.showMs,
+                    frameRate: model.pipFrameRate,
+                    scalePercent: model.overlayScalePercent,
+                )
+            }
+            .accessibilityIdentifier("overlay_start_button")
+            SecondaryButton(title: localization.t("stop_overlay"), isDark: isDark) {
+                MacOverlayController.shared.hide()
+            }
+            .accessibilityIdentifier("overlay_stop_button")
+            #endif
         }
+    }
+
+    #if os(macOS)
+    /// Composite key over every setup input the floating overlay renders.
+    /// SwiftUI re-evaluates this on each body pass; ``MacOverlayLiveRefresh``
+    /// fires ``refreshMacOverlay`` whenever the joined value changes.
+    private var macOverlayInputKey: String {
+        [
+            model.hour, model.minute, model.meridiem,
+            String(model.showMs),
+            String(model.pipFrameRate.rawValue),
+            String(model.advancedModeEnabled),
+            model.offsetOneText, model.offsetTwoText,
+        ].joined(separator: "|")
+    }
+
+    /// Re-apply the current setup settings to a live floating overlay (no-op
+    /// when hidden). Skips while the battle-time picker is in an invalid
+    /// mid-state so the overlay keeps its last good timeline.
+    private func refreshMacOverlay() {
+        guard let battleTime = model.composedBattleTime else { return }
+        MacOverlayController.shared.refresh(
+            battleTime: battleTime,
+            timeZoneId: model.timeZoneId,
+            offsetsMs: model.effectiveOffsets,
+            showMs: model.showMs,
+            frameRate: model.pipFrameRate,
+            scalePercent: model.overlayScalePercent,
+        )
+    }
+    #endif
+
+    // Platform-divergent copy: the iOS strings name PiP / the fullscreen
+    // second-iPad surface, neither of which exists on macOS, so the Mac
+    // build swaps in overlay-flavoured wording. Everything else in the
+    // setup screen is shared verbatim.
+    private var subtitleKey: String {
+        #if os(macOS)
+        return "mac_subtitle"
+        #else
+        return "subtitle"
+        #endif
+    }
+
+    private var footerHintKey: String {
+        #if os(macOS)
+        return "mac_footer_hint"
+        #else
+        return "footer_hint"
+        #endif
+    }
+
+    private var frameRateLabelKey: String {
+        #if os(macOS)
+        return "overlay_frame_rate"
+        #else
+        return "pip_frame_rate"
+        #endif
     }
 
     // MARK: Footer
@@ -275,11 +437,71 @@ struct ContentView: View {
             Text(bundledFontReady ? localization.t("font_bundled") : localization.t("font_fallback"))
                 .font(FontLoader.uiFont(size: 11))
                 .foregroundStyle(bodyColor)
-            Text(localization.t("footer_hint"))
+            Text(localization.t(footerHintKey))
                 .font(FontLoader.uiFont(size: 11))
                 .foregroundStyle(bodyColor)
                 .lineLimit(3)
         }
+    }
+
+    // MARK: Manual calibration
+    //
+    // Collapsed by default, lives at the bottom. A signed ms nudge to the
+    // *displayed* time; dragging applies in real time (and persists) via
+    // ``model.setCalibration``. Default 0 with a one-line "no need to
+    // change" note. Mirrors the Windows / Android collapsible section.
+
+    private var calibrationCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.15)) { calibrationExpanded.toggle() }
+            } label: {
+                HStack(spacing: 8) {
+                    sectionLabel("calibration_label")
+                    Spacer(minLength: 8)
+                    Text(calibrationValueText)
+                        .font(FontLoader.timerFont(size: 14))
+                        .foregroundStyle(titleColor)
+                    Image(systemName: calibrationExpanded ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(bodyColor)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if calibrationExpanded {
+                HStack(spacing: 12) {
+                    Slider(
+                        value: Binding(
+                            get: { Double(model.calibrationMs) },
+                            set: { model.setCalibration(Int64($0.rounded())) },
+                        ),
+                        in: Double(-SessionTimeline.calibrationMsLimit)...Double(SessionTimeline.calibrationMsLimit),
+                        step: Double(SessionTimeline.calibrationStepMs),
+                    )
+                    Button(localization.t("calibration_reset")) {
+                        model.setCalibration(0)
+                    }
+                    .font(FontLoader.uiFont(size: 12))
+                    .disabled(model.calibrationMs == 0)
+                }
+                Text(localization.t("calibration_hint"))
+                    .font(FontLoader.uiFont(size: 11))
+                    .foregroundStyle(bodyColor)
+                Text(localization.t("calibration_sync_hint"))
+                    .font(FontLoader.uiFont(size: 11))
+                    .foregroundStyle(bodyColor)
+            }
+        }
+        .padding(16)
+        .glassCard(isDark: isDark)
+    }
+
+    private var calibrationValueText: String {
+        let ms = model.calibrationMs
+        let sign = ms > 0 ? "+" : ""
+        return "\(sign)\(ms) \(localization.t("calibration_unit"))"
     }
 }
 
@@ -457,6 +679,7 @@ private struct LanguageMenuButton: View {
         } label: {
             HeaderIconLabel(systemName: "globe", isDark: isDark)
         }
+        .plainMenuChrome(fixedSize: true)
         .accessibilityLabel(localization.t("language_tooltip"))
     }
 }
@@ -486,6 +709,7 @@ private struct ThemeMenuButton: View {
         } label: {
             HeaderIconLabel(systemName: theme.iconName, isDark: isDark)
         }
+        .plainMenuChrome(fixedSize: true)
         .accessibilityLabel(localization.t("theme_tooltip"))
     }
 
@@ -592,8 +816,11 @@ private struct OffsetField: View {
                 // Numeric keypad with sign so users can type negative
                 // values directly. ``.numberPad`` would also work but
                 // hides the minus key on iPhone, defeating "any
-                // reasonable offset" support.
+                // reasonable offset" support. macOS has a hardware
+                // keyboard, so the modifier (UIKit-only) is dropped there.
+                #if os(iOS)
                 .keyboardType(.numbersAndPunctuation)
+                #endif
                 .font(FontLoader.timerFont(size: 16))
                 .foregroundStyle(titleColor)
                 .padding(.horizontal, 12)
@@ -650,6 +877,40 @@ private struct OffsetPreviewText: View {
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
         }
+    }
+}
+
+/// Strips the native macOS pop-up-button chrome from a `Menu` so only our
+/// own label surface shows.
+///
+/// On macOS a SwiftUI `Menu` defaults to the bordered `NSPopUpButton`
+/// look - its own rounded border plus a tinted disclosure box - which
+/// double-draws on top of our custom `FieldValueLabel` glass chrome (we
+/// already paint the fill, stroke, and a `chevron.up.chevron.down`) and
+/// stretches the header icon `Menu`s into wide pills instead of hugging
+/// the 34 pt glass circle. `.borderlessButton` drops the native border and
+/// `.menuIndicator(.hidden)` removes the duplicate arrow, leaving just our
+/// label. `fixedSize` makes the header icon buttons hug their circle; the
+/// field selectors instead pin `maxWidth: .infinity` because
+/// `.borderlessButton` otherwise collapses the menu to its label's content
+/// width (the native bordered style filled the column for free), which
+/// would leave the hour / minute / meridiem fields ragged instead of an
+/// even row.
+///
+/// No-op on iOS, where `Menu` already renders the bare label - keep the
+/// iOS path byte-identical (apple-platform invariant).
+extension View {
+    @ViewBuilder
+    func plainMenuChrome(fixedSize: Bool = false) -> some View {
+        #if os(macOS)
+        if fixedSize {
+            self.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        } else {
+            self.menuStyle(.borderlessButton).menuIndicator(.hidden).frame(maxWidth: .infinity)
+        }
+        #else
+        self
+        #endif
     }
 }
 
@@ -722,6 +983,7 @@ private struct PiPFrameRateField: View {
             } label: {
                 FieldValueLabel(text: selection.label, isDark: isDark)
             }
+            .plainMenuChrome()
         }
     }
 }
@@ -755,6 +1017,7 @@ private struct SyncRegionField: View {
             } label: {
                 FieldValueLabel(text: displayName(model.syncRegion), isDark: isDark, mono: false)
             }
+            .plainMenuChrome()
         }
     }
 
@@ -769,6 +1032,70 @@ private struct SyncRegionField: View {
         return localization.t(region.localizationKey)
     }
 }
+
+#if os(macOS)
+/// macOS overlay-size control: a 50–300 % slider that rescales the floating
+/// overlay in real time, the desktop analogue of the Windows overlay menu's
+/// live-resize slider and the Android ``OverlayScaleBus``.
+///
+/// ``TimerAppModel.overlayScalePercent`` is the single live source of truth,
+/// exactly like the sibling calibration slider: every step writes the model
+/// (which persists to UserDefaults) AND pushes the live overlay resize via
+/// ``MacOverlayController.updateScale``. There is no deferred-persist local
+/// state, so a drag released at the 50 % / 300 % boundary - where SwiftUI may
+/// skip ``onEditingChanged(false)`` - can never leave the committed value
+/// stale, which would otherwise let a later ``show(scalePercent:)`` snap a
+/// live-resized overlay back to the old scale.
+private struct OverlaySizeSection: View {
+    @EnvironmentObject var localization: LocalizationManager
+    @ObservedObject var model: TimerAppModel
+    let isDark: Bool
+    let titleColor: Color
+    let bodyColor: Color
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 8) {
+                Text(localization.t("overlay_size_label"))
+                    .font(FontLoader.uiFont(size: 14, weight: .bold))
+                    .foregroundStyle(titleColor)
+                Spacer(minLength: 8)
+                Text("\(model.overlayScalePercent)%")
+                    .font(FontLoader.timerFont(size: 14))
+                    .foregroundStyle(titleColor)
+                Button(localization.t("overlay_size_reset")) {
+                    applyScale(TimerAppModel.overlayScaleDefault)
+                }
+                .font(FontLoader.uiFont(size: 12))
+                .disabled(model.overlayScalePercent == TimerAppModel.overlayScaleDefault)
+            }
+            Slider(
+                value: Binding(
+                    get: { Double(model.overlayScalePercent) },
+                    // Per-step model write mirrors the calibration slider and
+                    // is intentional: re-rendering this static column is cheap,
+                    // and deferring the persist would let show(scalePercent:)
+                    // desync from a boundary-released drag.
+                    set: { applyScale(Int($0.rounded())) },
+                ),
+                in: Double(TimerAppModel.overlayScaleMin)...Double(TimerAppModel.overlayScaleMax),
+                step: Double(TimerAppModel.overlayScaleStep),
+            )
+            .tint(GlassPalette.accent)
+            Text(localization.t("overlay_size_hint"))
+                .font(FontLoader.uiFont(size: 11))
+                .foregroundStyle(bodyColor)
+        }
+    }
+
+    /// Commit the scale to the model (persists to UserDefaults) and live-resize
+    /// a running overlay; the resize is a no-op while the overlay is hidden.
+    private func applyScale(_ percent: Int) {
+        model.setOverlayScale(percent)
+        MacOverlayController.shared.updateScale(percent)
+    }
+}
+#endif
 
 // MARK: - Re-usable subviews
 
@@ -874,6 +1201,7 @@ private struct PickerField: View {
             } label: {
                 FieldValueLabel(text: selection, isDark: isDark)
             }
+            .plainMenuChrome()
         }
     }
 }

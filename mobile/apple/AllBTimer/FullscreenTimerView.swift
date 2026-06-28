@@ -15,6 +15,7 @@ import UIKit
 struct FullscreenTimerView: View {
     let battleTime: String
     let offsetsMs: [Int64]
+    let showMs: Bool
     let onDismiss: () -> Void
 
     /// Live timezone — bootstrapped from the caller's snapshot but
@@ -24,8 +25,8 @@ struct FullscreenTimerView: View {
     /// a tz boundary or hit a DST transition while the view was on
     /// screen saw the timer render against the wrong zone until they
     /// dismissed and re-presented. Mirrors ``PiPTimerSheet``'s
-    /// ``onChange(of: timeZoneId)`` and the cross-platform sync
-    /// contract.
+    /// ``onChange(of: timeZoneId)`` and the cross-platform contract
+    /// sync contract.
     @State private var liveTimeZoneId: String
     @State private var timeline: SessionTimeline
 
@@ -46,10 +47,12 @@ struct FullscreenTimerView: View {
         battleTime: String,
         timeZoneId: String,
         offsetsMs: [Int64] = [],
+        showMs: Bool = true,
         onDismiss: @escaping () -> Void,
     ) {
         self.battleTime = battleTime
         self.offsetsMs = SessionTimeline.sanitizeOffsets(offsetsMs.map { Optional($0) })
+        self.showMs = showMs
         self.onDismiss = onDismiss
         _liveTimeZoneId = State(initialValue: timeZoneId)
         _timeline = State(
@@ -109,7 +112,7 @@ struct FullscreenTimerView: View {
     }
 
     private var timerText: String {
-        return timeline.formatRemaining(nowUtcMs: remote.nowUtcMs)
+        return timeline.formatRemaining(nowUtcMs: remote.nowUtcMs, showCentiseconds: showMs)
     }
 
     private var offsetCorners: some View {

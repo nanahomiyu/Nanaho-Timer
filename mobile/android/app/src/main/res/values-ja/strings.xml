@@ -40,6 +40,17 @@
     <string name="offset_two_label">オフセット 2 (ms)</string>
     <string name="offset_placeholder">例: 8000</string>
     <string name="offset_invalid">オフセットは -3,600,000 〜 3,600,000 の整数ミリ秒で指定してください。</string>
+    <string name="calibration_label">手動キャリブレーション</string>
+    <string name="calibration_value">%1$s ms</string>
+    <string name="calibration_hint">表示時刻を数ミリ秒単位で端末に合わせて微調整します。通常は変更する必要はありません。</string>
+    <string name="calibration_sync_hint">ヒント：自分の行動が味方より常に遅い場合は、この値を少し大きくしてください。常に速い場合は、少し小さくしてください。</string>
+    <string name="calibration_reset">0 にリセット</string>
+    <string name="frame_rate_label">フレームレート</string>
+    <string name="frame_rate_hint">オーバーレイの再描画頻度を制限します。「スムーズ」はディスプレイに従い、低い値は省電力になります。</string>
+    <string name="frame_rate_smooth">スムーズ</string>
+    <string name="frame_rate_value">%1$d fps</string>
+    <string name="show_ms_label">ミリ秒を表示</string>
+    <string name="show_ms_hint">センチ秒フィールド（MM:SS:CC）を表示します。オフにするとコンパクトな MM:SS 表示になります。</string>
     <string name="region_label">同期リージョン</string>
     <string name="region_hint">リージョンは最寄りの時刻サーバーを選びます。自動判定が誤っている場合のみ変更してください。</string>
     <string name="region_auto">自動</string>
@@ -49,6 +60,9 @@
     <string name="region_tw">台湾</string>
     <string name="region_jp">日本</string>
     <string name="region_au">オーストラリア</string>
+    <string name="region_mo">マカオ</string>
+    <string name="region_my">マレーシア</string>
+    <string name="region_us">アメリカ</string>
     <string name="region_global">グローバル/その他</string>
     <string name="overlay_scale_label">タイマーサイズ</string>
     <string name="overlay_scale_value">%1$d%%</string>

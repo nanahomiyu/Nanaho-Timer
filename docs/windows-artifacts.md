@@ -5,16 +5,16 @@
 The Windows release artifact is `NanahoTimer.exe`, produced by
 `scripts\build_windows_artifacts.ps1`. Double-click to run.
 
-There is no companion CLI build — `cli.py` only answers `--version`.
+There is no companion CLI build — the GUI EXE already covers every
+supported entrypoint.
 
 ## Current Windows UI (WebView2 + React)
 
 The Windows app is a **pywebview (WebView2/edgechromium) shell** hosting a
-**Vite 8 (Rolldown + Oxc) + React 19 + TypeScript 5.9** frontend, built in
-the WebView2 migration (commit `78b42f3`). Python remains the single
-process and the sole authority for time, sync, orders, settings, and i18n;
-JS renders at the monitor's refresh rate against bridge-fetched clock
-anchors. Full architecture + invariants:
+**Vite 8 (Rolldown + Oxc) + React 19 + TypeScript 5.9** frontend.
+Python remains the single process and the sole authority for time, sync,
+orders, settings, and i18n; JS renders at the monitor's refresh rate
+against bridge-fetched clock anchors. Full architecture + invariants:
 [windows-webview-architecture.md](windows-webview-architecture.md).
 
 ### Flow when you double-click `NanahoTimer.exe`
@@ -28,10 +28,11 @@ anchors. Full architecture + invariants:
    (`GetUserDefaultGeoName`) and display language
    (`GetUserDefaultLocaleName`).
 2. Remote time sync starts automatically. Cold-start probes a regional
-   NTP subset keyed off the local timezone (`cn` / `hk` / `jp` / `tw` /
-   `au`) and widens to the universal 8-server `auto` pool if fewer than
-   3 servers agreed (or the round landed in `UNSYNCED` / `RED`).
-   Steady-state then narrows to Cloudflare primary + `auto` fallback.
+   NTP subset keyed off the local timezone (`cn` / `hk` / `mo` / `jp` /
+   `tw` / `my` / `au` / `us`) and widens to the universal 8-server `auto`
+   pool if fewer than 3 servers agreed (or the round landed in `UNSYNCED`
+   / `RED`). Steady-state then narrows to Cloudflare primary + `auto`
+   fallback.
 3. **Top-right header** has two small buttons:
    * Theme toggle (`☀ / ☾ / ◑`) — cycles light → dark → system.
    * Globe — picks the UI language (`English / 繁體中文 / 简体中文 / 日本語`).
@@ -43,17 +44,19 @@ anchors. Full architecture + invariants:
    segmented picker. An existing `overlay_size` maps Small→100 /
    Medium→125 / Large→155 on first load.
 6. You click **Start Floating Timer**.
-7. The setup screen hides and a compact floating timer window shows the
-   timer text only.
+7. A compact floating timer window shows the timer text only. The setup
+   screen stays visible alongside it, and every edit (battle time,
+   show-ms, fps, offsets, calibration, scale) streams to the overlay
+   live.
 
 ### Sync Region override
 
 When auto-detection is still wrong (a VPN, a mis-set region, a country
 with no regional pool), the setup screen exposes a **Region** picker
 backed by `AppSettings.sync_region`
-∈ `{detect, cn, hk, jp, tw, au, global}`. The override is NTP-pool-only —
-timer / battle-time math always uses the real OS timezone. A change
-persists, re-points the steady-state widen target, and triggers an
+∈ `{detect, cn, hk, mo, jp, tw, my, au, us, global}`. The override is
+NTP-pool-only — timer / battle-time math always uses the real OS timezone.
+A change persists, re-points the steady-state widen target, and triggers an
 immediate re-sync against the chosen pool. Mirrored on iOS and Android.
 
 ### Legion Match order tracker (Windows-only)
@@ -79,10 +82,11 @@ The floating timer is intentionally minimal:
 
 Hidden interactions:
 
-- double-click to reopen the setup screen
 - right-click opens a **separate frameless menu window** (`menu.html`)
-  with pin toggle, scale slider, change time, order tracker, exit — the
-  overlay box is too small to host a DOM menu
+  with pin toggle, scale slider, order tracker, exit — the overlay box is
+  too small to host a DOM menu. There is no "change time" item: the setup
+  window stays visible, so battle time is edited there and streams to the
+  overlay live.
 
 ## Error Logging
 
@@ -112,7 +116,7 @@ instant re-skinning without window recreation.
 
 Declared in `pyproject.toml`:
 
-* `pywebview>=6.2` (WebView2/edgechromium backend — the current UI)
+* `pywebview>=6.2` (WebView2/edgechromium backend — the Windows UI)
 * `tzdata>=2023.3` (IANA timezone database for `ZoneInfo` DST-aware math)
 
 `NanahoTimer.spec` bundles `webui/dist` (built frontend) plus hidden

@@ -24,8 +24,11 @@ from allb_timer.core.i18n import LOCALE_EN, SUPPORTED_LOCALES
 from allb_timer.core.simple_timer import (
     MAX_OFFSETS,
     OFFSET_MS_LIMIT,
+    OVERLAY_FPS_SMOOTH,
     default_battle_time,
     normalize_battle_time,
+    sanitize_calibration_ms,
+    sanitize_overlay_fps,
 )
 from allb_timer.core.sync import (
     OffsetCache,
@@ -42,9 +45,9 @@ SUPPORTED_THEMES: tuple[str, ...] = (THEME_LIGHT, THEME_DARK, THEME_SYSTEM)
 
 SIZE_KEYS: tuple[str, ...] = ("Small", "Medium", "Large")
 
-# Overlay scale (percent). 100 % is the compact default; the
-# "Small"/"Medium"/"Large" keys map onto the same axis so a config
-# upgraded from a size-keyed version keeps the user's visual size.
+# Overlay scale (percent). 100 % is the compact rendering of the legacy
+# "Small" size; the legacy keys map onto the same axis so an upgraded
+# config keeps the user's visual size.
 OVERLAY_SCALE_MIN = 50
 OVERLAY_SCALE_MAX = 300
 OVERLAY_SCALE_DEFAULT = 100
@@ -55,7 +58,7 @@ def _sanitize_overlay_scale(value: object, *, fallback_size: str = "Small") -> i
     """Coerce a persisted overlay scale into the supported percent range.
 
     A pre-scale config (no ``overlay_scale`` key) derives the scale from
-    the ``overlay_size`` key so upgrades keep the chosen size.
+    the legacy ``overlay_size`` so upgrades keep the chosen size.
     """
     if value is None:
         return _LEGACY_SIZE_TO_SCALE.get(fallback_size, OVERLAY_SCALE_DEFAULT)
@@ -150,6 +153,21 @@ class AppSettings:
     offset_cache: OffsetCache | None = None
     advanced_mode_enabled: bool = False
     offsets_ms: list[int] = field(default_factory=list)
+    # Manual calibration: a signed millisecond nudge applied to the
+    # *displayed* time (default 0 = render the disciplined clock
+    # unchanged). Snapped to 5 ms and clamped to ±1 s by
+    # ``sanitize_calibration_ms``. Cross-platform contract — see
+    # ``core/simple_timer.py``.
+    calibration_ms: int = 0
+    # Overlay render-rate cap (frames/sec). ``0`` (default) renders the
+    # rAF loop at the display refresh; an explicit preset throttles the
+    # overlay's redraw to save power. Cross-platform contract — see
+    # ``core/simple_timer.py`` (``OVERLAY_FPS_PRESETS``).
+    overlay_fps: int = OVERLAY_FPS_SMOOTH
+    # "Show ms" toggle for the floating overlay. Default ``True`` renders
+    # the full ``MM:SS:CC``; ``False`` drops the centisecond field to
+    # ``MM:SS`` and the box narrows to hug it. Cross-platform contract.
+    show_ms: bool = True
     # Manual NTP "Sync region" override. ``"detect"`` (default) follows
     # the OS timezone; explicit values force a regional/global pool when
     # auto-detection is wrong. Windows-only. See ``core/sync.py``.
@@ -187,6 +205,9 @@ class AppSettings:
                 offset_cache=offset_cache,
                 advanced_mode_enabled=bool(data.get("advanced_mode_enabled", False)),
                 offsets_ms=_sanitize_offsets(data.get("offsets_ms")),
+                calibration_ms=sanitize_calibration_ms(data.get("calibration_ms", 0)),
+                overlay_fps=sanitize_overlay_fps(data.get("overlay_fps", OVERLAY_FPS_SMOOTH)),
+                show_ms=bool(data.get("show_ms", True)),
                 sync_region=_sanitize_sync_region(data.get("sync_region")),
                 order_tracker=data.get("order_tracker") if isinstance(data.get("order_tracker"), dict) else None,
             )
@@ -210,6 +231,9 @@ class AppSettings:
             "theme": self.theme,
             "advanced_mode_enabled": self.advanced_mode_enabled,
             "offsets_ms": list(self.offsets_ms),
+            "calibration_ms": self.calibration_ms,
+            "overlay_fps": self.overlay_fps,
+            "show_ms": self.show_ms,
             "sync_region": self.sync_region,
         }
         if self.offset_cache is not None:
@@ -295,6 +319,9 @@ class SettingsBus:
                 "theme": s.theme,
                 "advanced_mode_enabled": s.advanced_mode_enabled,
                 "offsets_ms": list(s.offsets_ms),
+                "calibration_ms": s.calibration_ms,
+                "overlay_fps": s.overlay_fps,
+                "show_ms": s.show_ms,
                 "sync_region": s.sync_region,
                 "order_tracker": s.order_tracker,
             }

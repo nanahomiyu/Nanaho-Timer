@@ -49,12 +49,43 @@ from allb_timer.windows.settings import (
 
 NS_PER_MS = 1_000_000
 
+
+def reveal_poll_delays_ms() -> list[int]:
+    """Front-loaded ready-poll cadence for the cold-start setup reveal.
+
+    The setup window is created hidden and shown only once React has
+    rendered into ``#root`` (the Electron ``ready-to-show`` pattern that
+    kills the WebView2 white flash). The reveal latency the user perceives
+    as "launch time" is therefore *bounded below* by how soon the first
+    ready-check fires. A flat 200 ms poll meant a warm WebView2 that built
+    the DOM in tens of ms still sat hidden for the full 200 ms before the
+    first check could reveal it.
+
+    This schedule checks fast at first (so a quick cold start is revealed
+    within ~30 ms instead of 200 ms) then backs off, keeping the same ~8 s
+    total safety budget for a genuinely slow/stuck start. Returned as an
+    explicit list (not a generator) so the cadence is a pure, unit-testable
+    value: monotonic non-decreasing, front-loaded, and ~8 s total.
+    """
+    fast = [30] * 6       # 180 ms: the common fast-render window
+    ramp = [60] * 5       # +300 ms: a slightly slower start
+    steady = [200] * 38   # +7600 ms: the long stuck-start tail
+    return fast + ramp + steady  # ~8.08 s over 49 polls
+
+
 # Compact overlay box at 100 % scale: the window hugs the rendered
 # `MM:SS:CC` line (Inter Bold tabular at 34 px ≈ 148 px wide). The
 # offsets row adds a second line below the main digits. The frontend
 # derives its font sizes from the same `overlay_scale` setting, so
 # window box and glyphs scale together proportionally.
 OVERLAY_BASE_WIDTH = 172
+# Narrower box for the "show ms" toggle OFF state: the readout drops from
+# "MM:SS:CC" (8 glyphs) to "MM:SS" (5), so the box hugs the shorter line
+# instead of leaving a third of itself empty. The frontend hides the
+# centisecond span to match; height is unchanged so vertical centring and
+# the offsets row are unaffected. 116 keeps the same side margin ratio the
+# 172 box has around the full readout.
+OVERLAY_BASE_WIDTH_NO_MS = 116
 OVERLAY_BASE_HEIGHT = 44
 OVERLAY_OFFSETS_EXTRA_HEIGHT = 18
 # pywebview's create_window defaults min_size to (200, 100), which
@@ -63,7 +94,12 @@ OVERLAY_MIN_SIZE = (40, 16)
 
 # Right-click popup menu for the overlay (own frameless window — the
 # overlay box itself is far too small to host a menu without cropping).
-MENU_SIZE = (260, 284)
+# The height is only the *initial* near-correct size; the frontend measures
+# its content and calls ``resize_overlay_menu`` to fit the box exactly (see
+# that method). Bounds clamp a bad measurement to a sane box.
+MENU_SIZE = (260, 250)
+MENU_MIN_HEIGHT = 120
+MENU_MAX_HEIGHT = 420
 
 # Sized so the (compact) setup content fits with no scrolling — content
 # measures ~775 logical px in the tallest locale layout.
@@ -159,6 +195,152 @@ def _logical_cursor_pos() -> tuple[int, int]:
     return int(point.x * factor), int(point.y * factor)
 
 
+# Name of the WebView2 browser/render processes spawned by the edgechromium
+# backend. They form a tree rooted at a browser process whose parent is this
+# host process.
+_WEBVIEW2_PROCESS_NAME = "msedgewebview2.exe"
+
+
+def _webview_descendant_pids(
+    root_pid: int,
+    processes: list[tuple[int, int, str]],
+    target_name: str = _WEBVIEW2_PROCESS_NAME,
+) -> list[int]:
+    """PIDs of ``target_name`` processes descended from ``root_pid``.
+
+    Pure helper (no syscalls) over a ``(pid, ppid, name)`` process list so
+    the descendant-walk + name filter is unit-testable. ``name`` matching
+    is case-insensitive; the WebView2 tree is rooted at a browser process
+    whose parent is the host, with renderer/GPU/utility children below it.
+    """
+    children: dict[int, list[int]] = {}
+    names: dict[int, str] = {}
+    for pid, ppid, name in processes:
+        children.setdefault(ppid, []).append(pid)
+        names[pid] = name.lower()
+    target = target_name.lower()
+    found: list[int] = []
+    seen: set[int] = set()
+    stack = list(children.get(root_pid, []))
+    while stack:
+        pid = stack.pop()
+        if pid in seen:
+            continue
+        seen.add(pid)
+        stack.extend(children.get(pid, []))
+        if names.get(pid) == target:
+            found.append(pid)
+    return found
+
+
+def _snapshot_processes() -> list[tuple[int, int, str]]:
+    """``(pid, ppid, name)`` for every process via the Toolhelp snapshot."""
+    from ctypes import wintypes
+
+    class _ProcessEntry32(ctypes.Structure):
+        _fields_ = [
+            ("dwSize", wintypes.DWORD),
+            ("cntUsage", wintypes.DWORD),
+            ("th32ProcessID", wintypes.DWORD),
+            ("th32DefaultHeapID", ctypes.POINTER(ctypes.c_ulong)),
+            ("th32ModuleID", wintypes.DWORD),
+            ("cntThreads", wintypes.DWORD),
+            ("th32ParentProcessID", wintypes.DWORD),
+            ("pcPriClassBase", ctypes.c_long),
+            ("dwFlags", wintypes.DWORD),
+            ("szExeFile", ctypes.c_char * 260),
+        ]
+
+    kernel32 = ctypes.windll.kernel32
+    # Handles are pointer-wide; the default ctypes int restype truncates a
+    # 64-bit handle and corrupts every subsequent call on it.
+    kernel32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    kernel32.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+    kernel32.Process32First.argtypes = [wintypes.HANDLE, ctypes.POINTER(_ProcessEntry32)]
+    kernel32.Process32Next.argtypes = [wintypes.HANDLE, ctypes.POINTER(_ProcessEntry32)]
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+
+    TH32CS_SNAPPROCESS = 0x00000002
+    INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
+    snapshot = kernel32.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
+    if not snapshot or snapshot == INVALID_HANDLE_VALUE:
+        return []
+    procs: list[tuple[int, int, str]] = []
+    try:
+        entry = _ProcessEntry32()
+        entry.dwSize = ctypes.sizeof(_ProcessEntry32)
+        ok = kernel32.Process32First(snapshot, ctypes.byref(entry))
+        while ok:
+            procs.append((
+                entry.th32ProcessID,
+                entry.th32ParentProcessID,
+                entry.szExeFile.decode(errors="ignore"),
+            ))
+            ok = kernel32.Process32Next(snapshot, ctypes.byref(entry))
+    finally:
+        kernel32.CloseHandle(snapshot)
+    return procs
+
+
+def _terminate_webview_child_processes() -> None:
+    """Force-terminate any WebView2 processes spawned by this host.
+
+    pywebview disposes the WebView2 control + waits for its browser process
+    to exit **only in private mode** (``edgechromium.clear_user_data``
+    early-returns otherwise). We run ``private_mode=False`` for a warm
+    cross-launch cache, so that teardown path is skipped and the browser
+    process tree is left to a parent-death watchdog that can outlive the
+    visible app by seconds — the reported "webview process left in the
+    background". Reaping the tree here makes quit deterministic. The
+    controls are already disposed by the time we get here (the GUI loop has
+    ended), so this only mops up stragglers.
+    """
+    if sys.platform != "win32":
+        return
+    from ctypes import wintypes
+
+    try:
+        pids = _webview_descendant_pids(os.getpid(), _snapshot_processes())
+        kernel32 = ctypes.windll.kernel32
+        kernel32.OpenProcess.restype = wintypes.HANDLE
+        kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        kernel32.TerminateProcess.argtypes = [wintypes.HANDLE, wintypes.UINT]
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        PROCESS_TERMINATE = 0x0001
+        for pid in pids:
+            handle = kernel32.OpenProcess(PROCESS_TERMINATE, False, pid)
+            if handle:
+                try:
+                    kernel32.TerminateProcess(handle, 0)
+                finally:
+                    kernel32.CloseHandle(handle)
+    except Exception:
+        logging.exception("webview child-process cleanup failed; continuing")
+
+
+def _force_process_exit() -> None:
+    """Exit the host immediately, skipping pythonnet/.NET finalization.
+
+    After the GUI loop ends the (now window-less) host lingers ~1-2 s in
+    .NET runtime finalization before the interpreter exits — long enough to
+    look like the app "stays in the background". ``TerminateProcess`` on the
+    current process does **not** run ``DLL_PROCESS_DETACH`` (unlike
+    ``ExitProcess``/``os._exit``), so it returns the process right away.
+    Safe at this point: windows are destroyed, the sync loop is stopped, and
+    every settings write is synchronous (``SettingsBus``), so nothing is
+    pending to flush.
+    """
+    if sys.platform != "win32":
+        return
+    from ctypes import wintypes
+
+    logging.shutdown()
+    kernel32 = ctypes.windll.kernel32
+    kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel32.TerminateProcess.argtypes = [wintypes.HANDLE, wintypes.UINT]
+    kernel32.TerminateProcess(kernel32.GetCurrentProcess(), 0)
+
+
 class WebUIApp:
     def __init__(self) -> None:
         _enable_high_dpi()
@@ -203,9 +385,10 @@ class WebUIApp:
         self.running = True
         self._overlay_pinned = True
 
-        # Phase-boundary cache, keyed on (battle_time, local_tz).
-        # Recompute only when the inputs change or the battle rolls
-        # past its end into the next day's session.
+        # Phase-boundary cache, keyed on (battle_time, local_tz). Same
+        # pattern as the legacy overlay/tracker: recompute only when the
+        # inputs change or the battle rolls past its end into the next
+        # day's session.
         self._boundary_lock = threading.RLock()
         self._cached_key: tuple[str, object] | None = None
         self._battle_start_ns = 0
@@ -274,51 +457,63 @@ class WebUIApp:
         return int(min(max(elapsed, 0), BATTLE_DURATION_MS))
 
     def _tz_watch_loop(self) -> None:
-        """1 Hz OS-timezone watcher.
+        """1 Hz OS-timezone watcher (replaces ``_maybe_refresh_local_tz``).
 
-        Covers three cases: zone identifier change, DST offset flip
-        under a live ``ZoneInfo``, and a frozen-offset fallback
-        drifting from the OS offset. Any detected change rebuilds the
-        zone, drops the boundary cache and re-pushes boundaries (which
-        carry the tz label) to every window — including the overlay,
-        which is exactly the surface this watcher protects.
+        Covers three cases: zone identifier change, DST offset flip under
+        a live ``ZoneInfo``, and a frozen-offset fallback drifting from
+        the OS offset. Any detected change rebuilds the zone, drops the
+        boundary cache and re-pushes boundaries (which carry the tz label)
+        to every window — including the overlay.
         """
-        last_label: str | None = None
+        last_offset_minutes: int | None = None
         while self.running:
             try:
-                new_local_now = datetime.now().astimezone()
-                new_iana = resolve_local_iana_tz(new_local_now.tzinfo or UTC)
-                changed = False
-                if new_iana != self.local_iana_tz:
-                    with self._boundary_lock:
-                        self.local_iana_tz = new_iana
-                        self.local_tz = _resolve_dst_aware_zone(
-                            new_iana, fallback=new_local_now.tzinfo or UTC,
-                        )
-                    changed = True
-                else:
-                    offset = new_local_now.utcoffset() or timedelta(0)
-                    label = self._timezone_label(int(offset.total_seconds() // 60))
-                    if last_label is not None and label != last_label:
-                        # Same identifier, offset flipped (DST). ZoneInfo
-                        # timer math already follows the rule; a frozen
-                        # fallback does not — rebuild it from the OS.
-                        from zoneinfo import ZoneInfo
-
-                        if not isinstance(self.local_tz, ZoneInfo):
-                            with self._boundary_lock:
-                                self.local_tz = _resolve_dst_aware_zone(
-                                    new_iana, fallback=new_local_now.tzinfo or UTC,
-                                )
-                        changed = True
-                    last_label = label
-                if changed:
-                    with self._boundary_lock:
-                        self._cached_key = None
-                    self.push("boundariesChanged", self.boundaries_payload())
+                last_offset_minutes = self._tz_watch_tick(last_offset_minutes)
             except Exception:
                 logging.exception("tz watch tick failed; continuing")
             time.sleep(1.0)
+
+    def _tz_watch_tick(self, last_offset_minutes: int | None) -> int:
+        """One OS-timezone poll. Returns this tick's UTC offset in minutes
+        so the caller can detect a DST flip on the next tick.
+
+        Detects an IANA id change (travel) and a same-id offset flip (DST),
+        rebuilds the zone, drops the boundary cache and re-pushes boundaries
+        on any change. The DST flip is detected by comparing the raw OS
+        offset across ticks; in the same-id branch the label's name is
+        constant, only the offset moves, so comparing the numeric offset is
+        equivalent and removes the per-tick registry read (the one
+        ``resolve_local_iana_tz`` needs to spot travel).
+        """
+        new_local_now = datetime.now().astimezone()
+        new_iana = resolve_local_iana_tz(new_local_now.tzinfo or UTC)
+        offset = new_local_now.utcoffset() or timedelta(0)
+        offset_minutes = int(offset.total_seconds() // 60)
+        changed = False
+        if new_iana != self.local_iana_tz:
+            with self._boundary_lock:
+                self.local_iana_tz = new_iana
+                self.local_tz = _resolve_dst_aware_zone(
+                    new_iana, fallback=new_local_now.tzinfo or UTC,
+                )
+            changed = True
+        elif last_offset_minutes is not None and offset_minutes != last_offset_minutes:
+            # Same identifier, offset flipped (DST). ZoneInfo timer math
+            # already follows the rule; a frozen fallback does not — rebuild
+            # it from the OS.
+            from zoneinfo import ZoneInfo
+
+            if not isinstance(self.local_tz, ZoneInfo):
+                with self._boundary_lock:
+                    self.local_tz = _resolve_dst_aware_zone(
+                        new_iana, fallback=new_local_now.tzinfo or UTC,
+                    )
+            changed = True
+        if changed:
+            with self._boundary_lock:
+                self._cached_key = None
+            self.push("boundariesChanged", self.boundaries_payload())
+        return offset_minutes
 
     # ------------------------------------------------------------------
     # Push channel
@@ -422,6 +617,56 @@ class WebUIApp:
         self._sync_overlay_size()
         self.push("settingsChanged", self.settings_bus.snapshot())
 
+    def apply_calibration(self, calibration_ms: int, *, commit: bool = True) -> None:
+        """Set the manual display-calibration nudge (ms) and push it live.
+
+        The value is folded into the ``get_clock_utc_ms`` anchor JS polls,
+        so the change reaches every timer surface on the next re-anchor
+        round (the frontend forces one on ``settingsChanged`` for an
+        instant update). No window resize: calibration shifts *when* the
+        digits read, never the box geometry. ``commit=False`` mirrors the
+        overlay-scale slider: the in-memory value changes and the timer
+        shifts live while the user drags, but the JSON write waits for
+        release.
+        """
+
+        def _apply(settings: AppSettings) -> None:
+            settings.calibration_ms = calibration_ms
+
+        self.settings_bus.mutate(_apply, save=commit)
+        self.push("settingsChanged", self.settings_bus.snapshot())
+
+    def apply_overlay_fps(self, overlay_fps: int) -> None:
+        """Set the overlay render-rate cap (frames/sec; ``0`` = smooth).
+
+        Pure render-cadence preference: the frontend re-keys its rAF loop
+        on the new value (rAF when ``0``, a throttled ``setTimeout`` when a
+        preset is chosen). No window resize and no clock re-anchor — the
+        digits read the same disciplined time, just less often.
+        """
+
+        def _apply(settings: AppSettings) -> None:
+            settings.overlay_fps = overlay_fps
+
+        self.settings_bus.mutate(_apply)
+        self.push("settingsChanged", self.settings_bus.snapshot())
+
+    def apply_show_ms(self, show_ms: bool) -> None:
+        """Toggle the overlay's centisecond field and resize the box.
+
+        Off → the frontend renders ``MM:SS`` and the window box narrows to
+        hug it (``_overlay_target_size`` picks the no-ms base width). The
+        ``settingsChanged`` push drives the frontend re-render; the resize
+        keeps the box hugging the shorter line.
+        """
+
+        def _apply(settings: AppSettings) -> None:
+            settings.show_ms = show_ms
+
+        self.settings_bus.mutate(_apply)
+        self._sync_overlay_size()
+        self.push("settingsChanged", self.settings_bus.snapshot())
+
     def _resolve_sync_families(self, sync_region: str) -> tuple[str, str]:
         """Map a ``sync_region`` override to (cold-start, steady-widen) pools.
 
@@ -494,13 +739,23 @@ class WebUIApp:
         """Window box for the current scale + offsets-row visibility."""
         settings = self.settings_bus.read()
         scale = settings.overlay_scale / 100
+        base_width = OVERLAY_BASE_WIDTH if settings.show_ms else OVERLAY_BASE_WIDTH_NO_MS
         height = OVERLAY_BASE_HEIGHT
         if settings.advanced_mode_enabled and settings.offsets_ms:
             height += OVERLAY_OFFSETS_EXTRA_HEIGHT
-        return max(round(OVERLAY_BASE_WIDTH * scale), 40), max(round(height * scale), 16)
+        return max(round(base_width * scale), 40), max(round(height * scale), 16)
 
     def start_overlay(self) -> None:
-        """Hide setup, show the floating timer (created on first use)."""
+        """Show the floating timer (created on first use).
+
+        The setup window stays visible alongside the overlay so the user
+        can keep editing - every setup edit (battle time, show-ms, fps,
+        offsets, calibration, scale) already streams to the live overlay
+        via the existing ``boundariesChanged`` / ``settingsChanged``
+        pushes, matching the Android live-update behaviour. The
+        ``overlayStateChanged`` push drives the setup button's
+        start/stop label.
+        """
         width, height = self._overlay_target_size()
         if "overlay" in self.windows:
             self._sync_overlay_size()
@@ -525,17 +780,15 @@ class WebUIApp:
             window.events.closed += lambda: self.windows.pop("overlay", None)
             # pywebview's winforms backend subtracts frame decorations from
             # the *creation* size even for frameless windows (observed:
-            # requesting 172×62 yields a 159×26 client). ``resize()`` is
+            # requesting 172x62 yields a 159x26 client). ``resize()`` is
             # exact, so re-assert the target box once the window is shown.
             window.events.shown += self._sync_overlay_size
             self.windows["overlay"] = window
             self._overlay_pinned = True
-        setup = self.windows.get("setup")
-        if setup is not None:
-            try:
-                setup.hide()
-            except Exception:
-                pass
+        # The setup window stays visible for live editing - edits stream
+        # live to the overlay. This push flips its button to "stop" and
+        # is scoped to setup only (the overlay does not need it).
+        self.push("overlayStateChanged", {"active": True}, roles=("setup",))
 
     def _sync_overlay_size(self) -> None:
         window = self.windows.get("overlay")
@@ -595,6 +848,28 @@ class WebUIApp:
         window.events.shown += _assert_menu_size
         self.windows["menu"] = window
 
+    def resize_overlay_menu(self, height: object) -> None:
+        """Fit the popup menu window to its measured content height.
+
+        The menu's row set is fixed, but its exact pixel height is not worth
+        hand-maintaining - it left an empty strip at the bottom when the
+        "change battle time" row was removed. The frontend measures its
+        content and calls this so the box always hugs the rows. Width stays
+        fixed; a bad/out-of-range value is clamped, not trusted.
+        """
+        window = self.windows.get("menu")
+        if window is None:
+            return
+        try:
+            target = int(round(float(height)))
+        except (TypeError, ValueError, OverflowError):
+            return
+        target = max(MENU_MIN_HEIGHT, min(target, MENU_MAX_HEIGHT))
+        try:
+            window.resize(MENU_SIZE[0], target)
+        except Exception:
+            logging.exception("menu resize failed")
+
     def close_overlay_menu(self) -> None:
         menu = self.windows.pop("menu", None)
         if menu is not None:
@@ -603,20 +878,18 @@ class WebUIApp:
             except Exception:
                 pass
 
-    def open_settings(self) -> None:
-        """Close the overlay and bring the setup window back."""
+    def stop_overlay(self) -> None:
+        """Tear down the floating timer; the setup window stays visible.
+
+        The setup window stays visible for live editing, so this only
+        destroys the overlay (and any open menu) and flips the setup
+        button back to "start" via the ``overlayStateChanged`` push.
+        """
         self.close_overlay_menu()
         overlay = self.windows.pop("overlay", None)
         if overlay is not None:
             try:
                 overlay.destroy()
-            except Exception:
-                pass
-        setup = self.windows.get("setup")
-        if setup is not None:
-            try:
-                setup.show()
-                setup.restore()
             except Exception:
                 pass
         self.push("overlayStateChanged", {"active": False}, roles=("setup",))
@@ -643,8 +916,8 @@ class WebUIApp:
 
     def _on_orders_closed(self) -> None:
         self.windows.pop("orders", None)
-        # Activations are session state — closing the tracker forgets
-        # the match; decks/recents survive via prefs.
+        # Activations are session state — closing the tracker forgets the
+        # match (legacy parity); decks/recents survive via prefs.
         self.orders_service.reset()
 
     def _on_setup_closed(self) -> None:
@@ -685,11 +958,13 @@ class WebUIApp:
         oscillate white -> normal -> white; showing-when-ready cannot
         race because it only ever reveals an already-rendered page.
 
-        Bounded: poll every 0.2 s for ~8 s; if the page never renders
-        (genuine failure) show it anyway and reload once, so the app can
-        never be left invisible.
+        Bounded: a front-loaded poll cadence (`reveal_poll_delays_ms`)
+        checks fast at first then backs off over a ~8 s budget; if the page
+        never renders (genuine failure) show it anyway and reload once, so
+        the app can never be left invisible. The whole poll runs on ONE
+        daemon thread (a `time.sleep` loop) rather than re-arming a fresh
+        `threading.Timer` - and thus a new thread - for every tick.
         """
-        state = {"ticks": 40, "done": False}
 
         def _ready() -> bool:
             window = self.windows.get("setup")
@@ -705,33 +980,30 @@ class WebUIApp:
             except Exception:
                 return False
 
-        def _tick() -> None:
-            if state["done"]:
-                return
+        def _run() -> None:
+            for delay_ms in reveal_poll_delays_ms():
+                time.sleep(delay_ms / 1000.0)
+                window = self.windows.get("setup")
+                if window is None:
+                    return
+                if _ready():
+                    try:
+                        window.show()
+                    except Exception:
+                        pass
+                    return
+            # Never rendered in time — reveal anyway and try one reload so a
+            # stuck-blank cold start still recovers on its own.
             window = self.windows.get("setup")
             if window is None:
                 return
-            if _ready():
-                state["done"] = True
-                try:
-                    window.show()
-                except Exception:
-                    pass
-                return
-            state["ticks"] -= 1
-            if state["ticks"] <= 0:
-                # Never rendered in time — reveal anyway and try one reload
-                # so a stuck-blank cold start still recovers on its own.
-                state["done"] = True
-                try:
-                    window.show()
-                    window.load_url(self._entry_url("setup"))
-                except Exception:
-                    pass
-                return
-            threading.Timer(0.2, _tick).start()
+            try:
+                window.show()
+                window.load_url(self._entry_url("setup"))
+            except Exception:
+                pass
 
-        threading.Timer(0.2, _tick).start()
+        threading.Thread(target=_run, daemon=True).start()
 
     def run(self) -> None:
         self.create_setup_window()
@@ -740,10 +1012,9 @@ class WebUIApp:
         # `%TEMP%\tmp<random>\EBWebView` profile on EVERY launch. That had
         # two costs: (1) no warm HTTP/profile cache between launches, which
         # makes the cold-start blank-frame race more likely (the reported
-        # "white on first launch, fine after restart" bug — see
-        # `_heal_blank_setup`), and (2) those temp profiles accumulated
-        # forever. A stable profile warms the cache across launches and
-        # leaves a single reused folder.
+        # "white on first launch, fine after restart" bug), and (2) those
+        # temp profiles accumulated forever. A stable profile warms the
+        # cache across launches and leaves a single reused folder.
         storage_path = os.path.join(
             os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"),
             "NanahoTimer",
@@ -775,6 +1046,13 @@ class WebUIApp:
             raise
         finally:
             self.shutdown()
+        # Reached only on a normal GUI quit (a start() failure re-raises
+        # above, leaving the error log path in gui.py intact). Reap any
+        # surviving WebView2 processes and exit now instead of lingering in
+        # .NET finalization — both halves of the "stays in the background
+        # with a webview process left" report.
+        _terminate_webview_child_processes()
+        _force_process_exit()
 
 
 def run_webui() -> None:

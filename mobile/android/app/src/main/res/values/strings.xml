@@ -40,6 +40,17 @@
     <string name="offset_two_label">Offset 2 (ms)</string>
     <string name="offset_placeholder">e.g. 8000</string>
     <string name="offset_invalid">Offsets must be whole numbers between -3,600,000 and 3,600,000 ms.</string>
+    <string name="calibration_label">Manual Calibration</string>
+    <string name="calibration_value">%1$s ms</string>
+    <string name="calibration_hint">Nudges the displayed time by a few milliseconds to match your device. There is no need to change this by default.</string>
+    <string name="calibration_sync_hint">Tip: if your actions land consistently later than your teammates\', increase this value slightly. If they land consistently earlier, decrease it slightly.</string>
+    <string name="calibration_reset">Reset to 0</string>
+    <string name="frame_rate_label">Frame Rate</string>
+    <string name="frame_rate_hint">Caps how often the overlay redraws. Smooth follows your display; a lower rate saves power.</string>
+    <string name="frame_rate_smooth">Smooth</string>
+    <string name="frame_rate_value">%1$d fps</string>
+    <string name="show_ms_label">Show milliseconds</string>
+    <string name="show_ms_hint">Shows the centiseconds field (MM:SS:CC). Turn off for a compact MM:SS readout.</string>
     <string name="region_label">Sync Region</string>
     <string name="region_hint">Region picks the closest time servers. Change it only if auto-detection is wrong.</string>
     <string name="region_auto">Auto</string>
@@ -49,6 +60,9 @@
     <string name="region_tw">Taiwan</string>
     <string name="region_jp">Japan</string>
     <string name="region_au">Australia</string>
+    <string name="region_mo">Macau</string>
+    <string name="region_my">Malaysia</string>
+    <string name="region_us">United States</string>
     <string name="region_global">Global / Other</string>
     <string name="overlay_scale_label">Timer Size</string>
     <string name="overlay_scale_value">%1$d%%</string>

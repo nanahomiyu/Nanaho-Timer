@@ -116,7 +116,86 @@ REGIONAL_POOLS: dict[str, tuple[str, ...]] = {
         "time.google.com",
         "time.apple.com",
     ),
+    # Macau: anchor on the SMG (Meteorological and Geophysical Bureau)
+    # national time service, then borrow Hong Kong's stratum-1
+    # ``stdtime.gov.hk`` (~60 km away, same network neighbourhood) before
+    # falling out to global anycast. mo.pool.ntp.org is effectively empty
+    # (0 active IPv4 servers) so it is deliberately NOT used.
+    "mo": (
+        "time.smg.gov.mo",
+        "stdtime.gov.hk",
+        "time.cloudflare.com",
+        "time.google.com",
+        "time.apple.com",
+    ),
+    # Malaysia: anchor on SIRIM's ``mst.sirim.my`` (the national metrology
+    # institute's stratum-1 Malaysian Standard Time source) plus the local
+    # NTP pool, then global anycast. Cloudflare/Google/Apple all have
+    # Singapore PoPs so trans-regional RTT stays low.
+    "my": (
+        "mst.sirim.my",
+        "0.my.pool.ntp.org",
+        "time.cloudflare.com",
+        "time.google.com",
+        "time.apple.com",
+    ),
+    # United States: NIST's ``time.nist.gov`` anycast is the national
+    # reference, joined by the global operators (all US-headquartered with
+    # dense domestic PoPs) and the large, healthy US NTP pool.
+    "us": (
+        "time.nist.gov",
+        "time.cloudflare.com",
+        "time.google.com",
+        "time.apple.com",
+        "0.us.pool.ntp.org",
+    ),
 }
+
+
+# IANA zones that map to the United States ``us`` regional pool. The
+# ``America/*`` prefix is shared with Canada, Mexico, the Caribbean, and
+# South America, so we cannot match on prefix — these are the explicit US
+# zones from the tz database (50 states + DC). Cross-platform contract —
+# mirrored in Kotlin ``NtpSyncClient.kt`` and Swift ``NTPClient.swift``.
+_US_IANA_ZONES: frozenset[str] = frozenset(
+    {
+        "America/New_York",
+        "America/Detroit",
+        "America/Kentucky/Louisville",
+        "America/Kentucky/Monticello",
+        "America/Indiana/Indianapolis",
+        "America/Indiana/Vincennes",
+        "America/Indiana/Winamac",
+        "America/Indiana/Marengo",
+        "America/Indiana/Petersburg",
+        "America/Indiana/Vevay",
+        "America/Chicago",
+        "America/Indiana/Tell_City",
+        "America/Indiana/Knox",
+        "America/Menominee",
+        "America/North_Dakota/Center",
+        "America/North_Dakota/New_Salem",
+        "America/North_Dakota/Beulah",
+        "America/Denver",
+        "America/Boise",
+        "America/Phoenix",
+        "America/Los_Angeles",
+        "America/Anchorage",
+        "America/Juneau",
+        "America/Sitka",
+        "America/Metlakatla",
+        "America/Yakutat",
+        "America/Nome",
+        "America/Adak",
+        "Pacific/Honolulu",
+        # POSIX-style and legacy aliases Windows / older systems may report.
+        "EST5EDT",
+        "CST6CDT",
+        "MST7MDT",
+        "PST8PDT",
+        "Navajo",
+    }
+)
 
 
 # Windows ships timezones via the registry under display names that vary by
@@ -231,7 +310,8 @@ def _resolve_windows_china_zone_iana() -> str:
     1. ``geo == CN`` → mainland. A user *physically* on the mainland
        needs the GFW-aware pool (Google / NIST dropped) regardless of
        what language they read, so the region signal wins here outright.
-    2. ``geo in {HK, MO}`` → Hong Kong (Macau shares HK's anchors).
+    2. ``geo == HK`` → Hong Kong; ``geo == MO`` → Macau (its own pool,
+       anchored on ``time.smg.gov.mo`` with ``stdtime.gov.hk`` nearby).
     3. Region is inconsistent with the "China Standard Time" zone
        (``TW`` — Taiwan has its own zone — ``US``, unset, or pre-1709
        empty): the region is noise, so fall back to the display
@@ -244,18 +324,17 @@ def _resolve_windows_china_zone_iana() -> str:
     #     whatever display language the user reads.
     if geo == "CN":
         return "Asia/Shanghai"
-    # (2) Region explicitly Hong Kong / Macau.
-    if geo in ("HK", "MO"):
+    # (2) Region explicitly Hong Kong / Macau (Macau has its own pool).
+    if geo == "HK":
         return "Asia/Hong_Kong"
+    if geo == "MO":
+        return "Asia/Macau"
     # (3) Region is absent or inconsistent with this zone (e.g. "TW" while
     #     the OS reports China Standard Time) — defer to the language.
     locale_name = _windows_user_locale_name().lower()
-    if (
-        locale_name.endswith("-hk")
-        or locale_name.endswith("-mo")
-        or "_hk" in locale_name
-        or "_mo" in locale_name
-    ):
+    if locale_name.endswith("-mo") or "_mo" in locale_name:
+        return "Asia/Macau"
+    if locale_name.endswith("-hk") or "_hk" in locale_name:
         return "Asia/Hong_Kong"
     if locale_name.endswith("-cn") or "_cn" in locale_name:
         return "Asia/Shanghai"
@@ -354,12 +433,18 @@ def select_pool_by_tz(tz_name: str | None) -> str:
         return "cn"
     if tz == "Asia/Hong_Kong":
         return "hk"
+    if tz == "Asia/Macau":
+        return "mo"
     if tz in ("Asia/Tokyo", "Japan"):
         return "jp"
     if tz == "Asia/Taipei":
         return "tw"
+    if tz in ("Asia/Kuala_Lumpur", "Asia/Kuching"):
+        return "my"
     if tz.startswith("Australia/") or tz == "Antarctica/Macquarie":
         return "au"
+    if tz in _US_IANA_ZONES or tz.startswith("US/"):
+        return "us"
     return "auto"
 
 
@@ -371,7 +456,7 @@ def select_pool_by_tz(tz_name: str | None) -> str:
 SYNC_REGION_DETECT = "detect"
 SYNC_REGION_GLOBAL = "global"
 SYNC_REGION_VALUES: tuple[str, ...] = (
-    SYNC_REGION_DETECT, "cn", "hk", "jp", "tw", "au", SYNC_REGION_GLOBAL,
+    SYNC_REGION_DETECT, "cn", "hk", "mo", "jp", "tw", "my", "au", "us", SYNC_REGION_GLOBAL,
 )
 
 
@@ -949,11 +1034,11 @@ class DisciplinedClock:
         different pool without mutating shared ``self.provider_family``
         state. The launcher's manual re-sync worker and the background
         sync loop run on different threads; if both mutated
-        ``self.provider_family`` right before calling ``sync()``,
-        overlapping calls could have one round probe the *other*
-        round's host family. Passing the family as an argument here
-        keeps the per-call selection thread-local. If omitted,
-        ``self.provider_family`` is used (backward-compatible default).
+        ``self.provider_family`` right before calling ``sync()``;
+        overlapping calls could have one round probe the *other* round's
+        host family. Passing the family as an argument here keeps the
+        per-call selection thread-local. If omitted, ``self.provider_family``
+        is used (backward-compatible default).
 
         ``skip_hosts`` excludes specific servers from this round. The
         steady-state widened and UNSYNCED-retry paths pass
@@ -1023,7 +1108,7 @@ class DisciplinedClock:
             # snapshot (no live round happened); fall back to the configured
             # pool so the UI has *some* host list to render. An *explicit*
             # empty tuple ⇒ caller ran a round and got zero live consensus,
-            # which the sync loop's widen gate must see verbatim. Using
+            # which the launcher's widen gate must see verbatim. Using
             # ``accepted_servers or tuple(...)`` here would make an
             # explicit ``()`` indistinguishable from ``None`` and the
             # widen gate could never trip on warm-started zero-sample rounds.

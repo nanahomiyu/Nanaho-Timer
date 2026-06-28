@@ -72,6 +72,49 @@ class ConfigStore(context: Context) {
         }
 
     /**
+     * Manual-calibration lead in ms, snapped/clamped on read and write.
+     * Defaults to 0 on a fresh install; the user sets it from the setup
+     * slider. (There is no emulator-specific default: the former hidden
+     * ~120 ms emulator compensation was removed - it was an unverified
+     * hand-picked constant, and the manual calibration covers the same
+     * need on any device.)
+     */
+    var calibrationMs: Long
+        get() = SessionTimeline.sanitizeCalibrationMs(prefs.getLong(KEY_CALIBRATION_MS, 0L))
+        set(value) {
+            prefs.edit()
+                .putLong(KEY_CALIBRATION_MS, SessionTimeline.sanitizeCalibrationMs(value))
+                .apply()
+        }
+
+    /**
+     * Overlay render-rate cap (frames/sec). ``0`` (default) is the smooth
+     * sentinel - the overlay ticks at the 100 Hz centisecond cadence; a
+     * preset throttles the redraw to save power. Sanitized on read and
+     * write so a hand-edited or forward-version prefs file degrades to
+     * smooth. Mirrors the Windows `AppSettings.overlay_fps`.
+     */
+    var overlayFps: Int
+        get() = SessionTimeline.sanitizeOverlayFps(prefs.getInt(KEY_OVERLAY_FPS, 0))
+        set(value) {
+            prefs.edit()
+                .putInt(KEY_OVERLAY_FPS, SessionTimeline.sanitizeOverlayFps(value))
+                .apply()
+        }
+
+    /**
+     * "Show ms" toggle for the overlay/fullscreen timer. Default `true`
+     * renders the full `MM:SS:CC`; `false` drops the centisecond field to
+     * `MM:SS` and the WRAP_CONTENT box re-measures to hug it. Mirrors the
+     * Windows `AppSettings.show_ms`.
+     */
+    var showMs: Boolean
+        get() = prefs.getBoolean(KEY_SHOW_MS, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_SHOW_MS, value).apply()
+        }
+
+    /**
      * Manual NTP sync-region override. Values come from
      * [SyncRegion.VALUES] (``detect`` default); anything unrecognized
      * degrades to ``detect`` so a restored or hand-edited prefs file
@@ -123,5 +166,8 @@ class ConfigStore(context: Context) {
         private const val KEY_OFFSET_WALLCLOCK_MS = "offsetCache.wallclockAtSaveUtcMs"
         private const val KEY_ADVANCED_ENABLED = "advancedModeEnabled"
         private const val KEY_OFFSETS_MS = "advancedModeOffsetsMs"
+        private const val KEY_CALIBRATION_MS = "calibrationMs"
+        private const val KEY_OVERLAY_FPS = "overlayFps"
+        private const val KEY_SHOW_MS = "showMs"
     }
 }

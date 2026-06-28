@@ -5,7 +5,7 @@ from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 # tzdata, so without this bundle ``zoneinfo.ZoneInfo("America/Los_Angeles")``
 # raises ``ZoneInfoNotFoundError`` in the packaged EXE and DST-aware
 # timer math silently degrades to the frozen-offset fallback.
-# ``zoneinfo._common.load_tz_data`` resolves zones via
+# ``zoneinfo._common.load_tzdata`` resolves zones via
 # ``importlib.resources.files("tzdata.zoneinfo.America")`` etc., so the
 # 16 geographic subpackages must also be importable in the frozen EXE
 # — the data files alone are not enough.

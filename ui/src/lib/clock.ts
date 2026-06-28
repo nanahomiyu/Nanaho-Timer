@@ -24,6 +24,14 @@ interface Anchor {
 
 let anchor: Anchor | null = null;
 let started = false;
+// When set, the 1 Hz re-anchor loop is parked: a window that Python has
+// hidden behind the overlay paints nothing, so polling the bridge every
+// second only burns a JS<->Python round trip and a disciplined-clock lock
+// the sync thread (and the *visible* overlay's own anchor) want. The
+// extrapolated clock keeps running off `performance.now()` while parked,
+// so nothing goes stale; `resumeClock` re-anchors the instant the surface
+// is shown again. See `useAppCore`'s setup-window suspend wiring.
+let suspended = false;
 
 const REANCHOR_INTERVAL_MS = 1000;
 const SAMPLES_PER_ROUND = 3;
@@ -70,7 +78,39 @@ export function startClock(): void {
   if (started) return;
   started = true;
   void reanchor();
-  window.setInterval(() => void reanchor(), REANCHOR_INTERVAL_MS);
+  window.setInterval(() => {
+    // Skip the round while the window is parked (hidden); `forceReanchor`
+    // stays unconditional so a calibration edit on a *visible* surface
+    // still refreshes immediately.
+    if (suspended) return;
+    void reanchor();
+  }, REANCHOR_INTERVAL_MS);
+}
+
+/** Park the re-anchor loop (idempotent). For a window Python has hidden. */
+export function suspendClock(): void {
+  suspended = true;
+}
+
+/** Un-park the re-anchor loop and refresh immediately (idempotent).
+ *
+ * Called when a parked window is revealed again. The eager re-anchor means
+ * the surface shows fresh disciplined time the instant it returns rather
+ * than waiting up to a second for the next scheduled round. */
+export function resumeClock(): void {
+  if (!suspended) return;
+  suspended = false;
+  void reanchor();
+}
+
+/** Force an immediate re-anchor round (fire-and-forget).
+ *
+ * The 1 Hz loop already picks up a server-side change within a second;
+ * this exists so a manual-calibration edit reflects on the live timer
+ * surface right away instead of on the next scheduled tick. Safe to call
+ * before {@link startClock}: the first anchor it lands becomes current. */
+export function forceReanchor(): void {
+  void reanchor();
 }
 
 /** Extrapolated disciplined UTC in ms, or null before the first anchor. */

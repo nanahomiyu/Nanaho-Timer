@@ -6,22 +6,72 @@ options:
 
 settings:
   base:
-    PRODUCT_BUNDLE_IDENTIFIER: com.nanahotimer.app
     PRODUCT_NAME: NanahoTimer
-    MARKETING_VERSION: 1.0.0
-    CURRENT_PROJECT_VERSION: 1
+    MARKETING_VERSION: 1.2.0
+    CURRENT_PROJECT_VERSION: 3
     SWIFT_VERSION: 5.9
-    INFOPLIST_FILE: AllBTimer/Info.plist
-    TARGETED_DEVICE_FAMILY: "1,2"
-    SUPPORTS_MACCATALYST: NO
     ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
 
 targets:
+  # iOS / iPadOS app. Picture-in-Picture live surface; full-screen second-iPad
+  # timer. Built against the iOS 26 SDK with a 16.0 deployment target.
   NanahoTimer:
     type: application
     platform: iOS
     deploymentTarget: "16.0"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nanahotimer.app
+        INFOPLIST_FILE: AllBTimer/Info.plist
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: NO
     sources:
       - path: AllBTimer
         excludes:
           - Info.plist
+          - Info-Mac.plist
+          - macOS
+
+  # macOS app. Shares the entire setup screen + sync/timer model with iOS;
+  # replaces PiP with a clean always-on-top floating overlay window (the
+  # Windows model). Built against the macOS 26 SDK (Liquid Glass) with a 13.0
+  # deployment target so the shared glass helpers fall back to material below
+  # macOS 26. Excludes the iOS `@main`, the PiP pipeline, and the iPad-only
+  # fullscreen view.
+  NanahoTimerMac:
+    type: application
+    platform: macOS
+    deploymentTarget: "13.0"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nanahotimer.mac
+        INFOPLIST_FILE: AllBTimer/Info-Mac.plist
+    sources:
+      - path: AllBTimer
+        excludes:
+          - Info.plist
+          - Info-Mac.plist
+          - AllBTimerApp.swift
+          - PiPTimerController.swift
+          - PiPTimerSheet.swift
+          - FullscreenTimerView.swift
+
+# Explicit shared schemes so CI can build the Release app deterministically.
+schemes:
+  NanahoTimer:
+    build:
+      targets:
+        NanahoTimer: all
+    run:
+      config: Debug
+    archive:
+      config: Release
+
+  NanahoTimerMac:
+    build:
+      targets:
+        NanahoTimerMac: all
+    run:
+      config: Debug
+    archive:
+      config: Release

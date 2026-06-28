@@ -1,28 +1,30 @@
-﻿# Build the Nanaho Timer iOS app on GitHub Actions.
+﻿# Build the Nanaho Timer iOS and macOS apps on GitHub Actions.
 #
 # This workflow is intentionally manual-only. Fork the repo, enable Actions
 # in your fork's Settings -> Actions -> General page, then run it via the
-# Actions tab -> "iOS Build" -> "Run workflow". The build will not trigger
-# automatically on push; modify the `on:` block if you want that in your
-# own fork.
+# Actions tab -> "Build iOS & macOS" -> "Run workflow". The build will not
+# trigger automatically on push; modify the `on:` block if you want that in
+# your own fork.
 #
 # Artifacts produced:
 #   - NanahoTimer-ios-sideload-ipa.zip: an unsigned .ipa you can sign
 #     and sideload onto a real iOS device with AltStore, Sideloadly, or
 #     your Apple Developer signing path. See setup.md for end-user
 #     install instructions.
+#   - NanahoTimer-macos-app.zip: the unsigned macOS .app (zip) to run on
+#     a Mac. See setup.md for the Gatekeeper bypass + overlay usage.
 #
 # PiP / real-device validation still require a local Mac + a real device
-# (per docs/apple-build.md); this CI build only verifies the project
-# compiles on the iOS 26 SDK and packages a sideloadable IPA.
+# (per docs/apple-build.md); this CI build only verifies the projects
+# compile on the iOS 26 / macOS 26 SDKs and package sideloadable artifacts.
 
-name: iOS Build
+name: Build iOS & macOS
 
 on:
   workflow_dispatch:
 
 jobs:
-  build:
+  build-ios:
     name: Build iOS app
     runs-on: macos-26
 
@@ -49,17 +51,58 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY=""
+        working-directory: mobile/apple
 
       - name: Package unsigned sideload IPA
         run: |
           mkdir -p build/Payload
           cp -R build/DerivedData/Build/Products/Release-iphoneos/NanahoTimer.app build/Payload/
           cd build
-          zip -r NanahoTimer-ios-sideload.ipa Payload
+          zip -r NanahoTimer-ios-sideload-ipa Payload
           rm -rf Payload
+        working-directory: mobile/apple
 
       - name: Upload sideload IPA
         uses: actions/upload-artifact@v4
         with:
           name: NanahoTimer-ios-sideload-ipa
-          path: mobile/apple/build/NanahoTimer-ios-sideload.ipa
+          path: mobile/apple/build/NanahoTimer-ios-sideload-ipa
+
+  build-macos:
+    name: Build macOS app
+    runs-on: macos-26
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install xcodegen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+        working-directory: mobile/apple
+
+      - name: Build (unsigned)
+        run: |
+          xcodebuild -project NanahoTimer.xcodeproj \
+            -scheme NanahoTimerMac \
+            -configuration Release \
+            -sdk macosx \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+        working-directory: mobile/apple
+
+      - name: Package unsigned macOS app
+        run: |
+          cd build/DerivedData/Build/Products/Release
+          zip -r NanahoTimer-macos-app NanahoTimer.app
+        working-directory: mobile/apple
+
+      - name: Upload macOS app
+        uses: actions/upload-artifact@v4
+        with:
+          name: NanahoTimer-macos-app
+          path: mobile/apple/build/DerivedData/Build/Products/Release/NanahoTimer-macos-app

@@ -13,6 +13,16 @@
 export const BATTLE_DURATION_MS = 900_000;
 export const OFFSET_MS_LIMIT = 3_600_000;
 export const MAX_OFFSETS = 2;
+// Manual-calibration bounds — mirror of `core/simple_timer.py`
+// (`CALIBRATION_MS_LIMIT`, `CALIBRATION_STEP_MS`). Signed ms nudge to the
+// displayed time; Python is authoritative and re-snaps/clamps server-side.
+export const CALIBRATION_MS_LIMIT = 1_000;
+export const CALIBRATION_STEP_MS = 5;
+// Overlay render-rate cap presets — mirror of `core/simple_timer.py`
+// (`OVERLAY_FPS_SMOOTH`, `OVERLAY_FPS_PRESETS`). `0` = smooth (render the
+// rAF loop at the display refresh, no throttle); a preset caps redraws.
+export const OVERLAY_FPS_SMOOTH = 0;
+export const OVERLAY_FPS_PRESETS = [10, 15, 30, 60, 120] as const;
 
 const pad2 = (n: number): string => String(n).padStart(2, "0");
 
@@ -61,9 +71,9 @@ export interface Boundaries {
 }
 
 /**
- * Phase + remaining from absolute boundaries — three comparisons + one
- * subtract. `nowUtcMs` should already be centisecond-snapped by the
- * caller.
+ * Phase + remaining from absolute boundaries — mirrors the legacy
+ * overlay's cached-boundary fast path (three comparisons, one subtract).
+ * `nowUtcMs` should already be centisecond-snapped by the caller.
  */
 export function classifyPhase(
   nowUtcMs: number,

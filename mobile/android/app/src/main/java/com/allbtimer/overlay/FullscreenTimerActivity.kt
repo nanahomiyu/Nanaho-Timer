@@ -34,6 +34,20 @@ class FullscreenTimerActivity : AppCompatActivity() {
     private var battleTime: String = SessionTimeline.defaultBattleTime()
     /** Sanitised advanced-mode offsets — empty list means "advanced off". */
     private var offsetsMs: List<Long> = emptyList()
+    // "Show ms" toggle, read from the persisted pref at launch. The
+    // fullscreen text is centred by the layout, so a shorter MM:SS line
+    // stays centred automatically.
+    private var showMs: Boolean = true
+
+    // Suppress redundant `TextView.setText` on the 100 Hz clock stream -
+    // setText re-measures/invalidates even for an identical string. One
+    // gate per TextView, mirroring `OverlayService`'s inline lastText
+    // guards: the main readout's gate mainly spares work in the static
+    // DONE phase, while the once-per-second "SS" offset readouts skip
+    // ~9 of every 10 redundant sets.
+    private val timerTextGate = TextChangeGate()
+    private val offsetLeftGate = TextChangeGate()
+    private val offsetRightGate = TextChangeGate()
 
     private val timezoneChangedReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -73,6 +87,7 @@ class FullscreenTimerActivity : AppCompatActivity() {
         offsetsMs = SessionTimeline.sanitizeOffsets(
             (intent.getLongArrayExtra(EXTRA_OFFSETS_MS) ?: LongArray(0)).toList().map { it as Long? },
         )
+        showMs = ConfigStore(this).showMs
         applyOffsetVisibility()
 
         SharedRemoteClock.ensureStarted()
@@ -109,14 +124,21 @@ class FullscreenTimerActivity : AppCompatActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 SharedRemoteClock.nowUtcMs.collectLatest { nowUtcMs ->
-                    binding.fullscreenTimerText.text = timeline.formatRemaining(nowUtcMs)
+                    val timerText = timeline.formatRemaining(nowUtcMs, showMs)
+                    if (timerTextGate.accept(timerText)) {
+                        binding.fullscreenTimerText.text = timerText
+                    }
                     if (offsetsMs.isNotEmpty()) {
-                        binding.fullscreenOffsetLeft.text =
-                            timeline.formatOffsetSeconds(nowUtcMs, offsetsMs[0])
+                        val left = timeline.formatOffsetSeconds(nowUtcMs, offsetsMs[0])
+                        if (offsetLeftGate.accept(left)) {
+                            binding.fullscreenOffsetLeft.text = left
+                        }
                     }
                     if (offsetsMs.size >= 2) {
-                        binding.fullscreenOffsetRight.text =
-                            timeline.formatOffsetSeconds(nowUtcMs, offsetsMs[1])
+                        val right = timeline.formatOffsetSeconds(nowUtcMs, offsetsMs[1])
+                        if (offsetRightGate.accept(right)) {
+                            binding.fullscreenOffsetRight.text = right
+                        }
                     }
                 }
             }

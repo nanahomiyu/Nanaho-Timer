@@ -68,7 +68,7 @@ struct GlassCardModifier: ViewModifier {
     // the attribute explicitly or the `some View` return fails to compile.
     @ViewBuilder
     func body(content: Content) -> some View {
-        if #available(iOS 26, *) {
+        if #available(iOS 26, macOS 26, *) {
             content
                 .glassEffect(.regular, in: shape)
                 .shadow(

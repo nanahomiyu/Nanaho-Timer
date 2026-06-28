@@ -46,6 +46,22 @@ class OverlayService : Service() {
     private var offsetsMs: List<Long> = emptyList()
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var renderStarted = false
+    // "Show ms" toggle. Seeded from the persisted pref in onCreate and
+    // tracked live via [OverlayShowMsBus]. The render loop and the bus
+    // collector both run on the main thread (serviceScope), so no
+    // cross-thread visibility annotation is needed.
+    private var showMs: Boolean = true
+    // Last strings actually pushed to the views. The clock publishes a fresh
+    // `nowUtcMs` up to 100 Hz, but `TextView.setText` re-measures/invalidates
+    // even when the value is unchanged, so we skip the call when the rendered
+    // text is identical. The main timer changes every centisecond tick (so
+    // this mainly spares redundant work in the static DONE phase), but the
+    // offset "SS" readouts only change once per second, cutting ~9 of every
+    // 10 offset re-renders plus the per-tick list allocation. Main-thread
+    // only (set in the render loop and the show-ms/offsets bus collectors,
+    // all on serviceScope's Main.immediate), so no synchronisation needed.
+    private var lastTimerText: String? = null
+    private var lastOffsetTexts: List<String>? = null
 
     private val timezoneChangedReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -73,6 +89,18 @@ class OverlayService : Service() {
         overlayView.applyScale(
             OverlayScaleBus.scalePercent.value ?: ConfigStore(this).overlayScale,
         )
+        // Seed the manual-calibration lead from the persisted pref. The
+        // shared clock is a process singleton, so when the setup screen is
+        // alive it has already applied the user's value; this covers a
+        // fresh service process (START_REDELIVER_INTENT) where the
+        // singleton reset to its 0 default.
+        SharedRemoteClock.setCalibrationMs(ConfigStore(this).calibrationMs)
+        // Same singleton-reset guard for the overlay frame-rate cap: a fresh
+        // service process must re-seed it from the persisted pref (0 = smooth).
+        SharedRemoteClock.setOverlayFps(ConfigStore(this).overlayFps)
+        // Seed the "show ms" toggle from the persisted pref (same
+        // singleton/restart guard); the bus below tracks live toggles.
+        showMs = ConfigStore(this).showMs
         serviceScope.launch {
             OverlayScaleBus.scalePercent.collect { percent ->
                 if (percent != null) {
@@ -83,6 +111,86 @@ class OverlayService : Service() {
                     // off requestLayout alone, but the explicit update
                     // guarantees the box stays centred at the top of the
                     // screen at every scale on every OEM compositor.
+                    if (overlayView.parent != null) {
+                        runCatching {
+                            windowManager.updateViewLayout(overlayView, layoutParams)
+                        }
+                    }
+                }
+            }
+        }
+        serviceScope.launch {
+            OverlayShowMsBus.showMs.collect { value ->
+                if (value != null) {
+                    showMs = value
+                    // Re-render immediately so the box width changes this
+                    // tick, and force a re-layout so the narrower/wider
+                    // WRAP_CONTENT box re-anchors centred at the top. Seed
+                    // lastTimerText so the render loop's change-check stays
+                    // consistent with what is on screen.
+                    val timerText = timeline.formatRemaining(SharedRemoteClock.currentNowUtcMs(), showMs)
+                    lastTimerText = timerText
+                    overlayView.render(timerText)
+                    if (overlayView.parent != null) {
+                        runCatching {
+                            windowManager.updateViewLayout(overlayView, layoutParams)
+                        }
+                    }
+                }
+            }
+        }
+        serviceScope.launch {
+            OverlayOffsetsBus.offsets.collect { value ->
+                if (value != null) {
+                    // Live advanced-mode edit: adopt the new effective offset
+                    // list (empty = advanced off) and re-render the corner
+                    // readouts this tick instead of waiting for the next
+                    // "start overlay" Intent. Enabling/disabling the offset
+                    // row changes both the box height and the main timer size
+                    // (see OverlayHudView.applyTimerLayout), so re-anchor the
+                    // WRAP_CONTENT box centred at the top - same reason as the
+                    // show-ms and scale buses.
+                    offsetsMs = value
+                    val nowUtcMs = SharedRemoteClock.currentNowUtcMs()
+                    val offsetTexts = offsetsMs.map { timeline.formatOffsetSeconds(nowUtcMs, it) }
+                    // Seed lastOffsetTexts so the render loop's change-check
+                    // stays consistent with what is on screen (and so toggling
+                    // advanced off leaves an empty cache, matching the GONE row).
+                    lastOffsetTexts = offsetTexts
+                    overlayView.renderOffsets(offsetTexts)
+                    if (overlayView.parent != null) {
+                        runCatching {
+                            windowManager.updateViewLayout(overlayView, layoutParams)
+                        }
+                    }
+                }
+            }
+        }
+        serviceScope.launch {
+            OverlayBattleTimeBus.battleTime.collect { value ->
+                if (value != null) {
+                    // Live battle-time edit: adopt the new battle start and
+                    // rebuild the timeline against the *current* system zone
+                    // (same rebuild the timezone-change path does, and keeping
+                    // `battleTime` in sync so a later zone change reuses it),
+                    // then re-render the main timer AND the offset readouts
+                    // this tick instead of waiting for the next "start overlay"
+                    // Intent. A far-out WAITING phase grows minutes past two
+                    // digits, so the box width changes - re-anchor the
+                    // WRAP_CONTENT box centred at the top, same reason as the
+                    // show-ms and offsets buses.
+                    battleTime = value
+                    timeline = SessionTimeline(
+                        battleTime = battleTime,
+                        zoneId = ZoneId.systemDefault(),
+                    )
+                    val nowUtcMs = SharedRemoteClock.currentNowUtcMs()
+                    val timerText = timeline.formatRemaining(nowUtcMs, showMs)
+                    lastTimerText = timerText
+                    overlayView.render(timerText)
+                    val offsetTexts = offsetsMs.map { timeline.formatOffsetSeconds(nowUtcMs, it) }
+                    lastOffsetTexts = offsetTexts
+                    overlayView.renderOffsets(offsetTexts)
                     if (overlayView.parent != null) {
                         runCatching {
                             windowManager.updateViewLayout(overlayView, layoutParams)
@@ -196,13 +304,24 @@ class OverlayService : Service() {
         renderStarted = true
         serviceScope.launch {
             SharedRemoteClock.nowUtcMs.collectLatest { nowUtcMs ->
-                overlayView.render(timeline.formatRemaining(nowUtcMs))
+                val timerText = timeline.formatRemaining(nowUtcMs, showMs)
+                // Skip setText when the rendered string has not changed.
+                // The show-ms bus collector (on serviceScope) writes to
+                // showMs and seeds lastTimerText, so no cross-thread
+                // synchronisation on these vars.
+                if (timerText != lastTimerText) {
+                    lastTimerText = timerText
+                    overlayView.render(timerText)
+                }
+                // When advanced mode is off the offset row is already GONE,
+                // so skip the per-tick list allocation + render entirely;
+                // when on, the "SS" readouts change only once per second.
                 if (offsetsMs.isNotEmpty()) {
-                    overlayView.renderOffsets(
-                        offsetsMs.map { timeline.formatOffsetSeconds(nowUtcMs, it) },
-                    )
-                } else {
-                    overlayView.renderOffsets(emptyList())
+                    val offsetTexts = offsetsMs.map { timeline.formatOffsetSeconds(nowUtcMs, it) }
+                    if (offsetTexts != lastOffsetTexts) {
+                        lastOffsetTexts = offsetTexts
+                        overlayView.renderOffsets(offsetTexts)
+                    }
                 }
             }
         }

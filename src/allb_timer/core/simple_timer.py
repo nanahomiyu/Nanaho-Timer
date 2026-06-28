@@ -119,10 +119,17 @@ def snapshot_for_selected_time(
     )
 
 
-def format_timer_centiseconds(remaining_ms: int) -> str:
+def format_timer_centiseconds(remaining_ms: int, *, show_centiseconds: bool = True) -> str:
     total_centiseconds = max((remaining_ms + 5) // 10, 0)
     minutes, centiseconds = divmod(total_centiseconds, 6_000)
     seconds, centiseconds = divmod(centiseconds, 100)
+    # ``show_centiseconds=False`` drops the ``:CC`` field for the
+    # user-facing "show ms" toggle — same minutes/seconds fields, just
+    # without the centisecond pair, so the two readouts never disagree on
+    # the MM:SS portion. Cross-platform contract: identical truncation in
+    # Kotlin (`SessionTimeline.formatRemaining`) and Swift.
+    if not show_centiseconds:
+        return f"{minutes:02d}:{seconds:02d}"
     return f"{minutes:02d}:{seconds:02d}:{centiseconds:02d}"
 
 
@@ -154,6 +161,77 @@ def format_offset_seconds(remaining_ms: int, offset_ms: int) -> str:
     total_centiseconds = (offsetted_ms + 5) // 10
     seconds = (total_centiseconds % 6_000) // 100
     return f"{seconds:02d}"
+
+
+# Manual calibration: a signed millisecond nudge the user applies to the
+# *displayed* time to compensate for their own device/display latency. It
+# is added to the synced UTC "now" before the centisecond snap, so the
+# whole timer surface (main read-out + offset read-outs) shifts together;
+# the battle-phase boundaries never move. Default 0 means "render the
+# disciplined clock unchanged", so an unconfigured install behaves exactly
+# as before. The range is deliberately small (±1 s): display-latency
+# compensation never needs more, and a tight clamp keeps a confused user
+# from dialling in a visibly wrong timer. Snapped to 5 ms so the value
+# lands on a clean boundary the slider/stepper can represent. Mirrored in
+# Kotlin (`SessionTimeline.kt`) and Swift (`SessionTimeline.swift`); on
+# Android this field also absorbs the former hidden emulator display
+# compensation (see `SharedRemoteClock.kt`).
+CALIBRATION_MS_LIMIT = 1_000
+CALIBRATION_STEP_MS = 5
+
+
+def sanitize_calibration_ms(value: object) -> int:
+    """Coerce any input into a safe calibration value in milliseconds.
+
+    Accepts anything (``None`` / strings / floats / bools); returns an
+    integer millisecond offset snapped to :data:`CALIBRATION_STEP_MS` and
+    clamped to ``±CALIBRATION_MS_LIMIT``. Invalid input degrades to ``0``
+    so a hand-edited or backup-restored config can never strand the timer
+    on a nonsensical offset. Cross-platform contract — identical rounding
+    (round-half-up via ``+ STEP/2`` floor) and clamp in Kotlin / Swift.
+    """
+
+    try:
+        ms = float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return 0
+    if ms != ms or ms in (float("inf"), float("-inf")):  # NaN / inf guard
+        return 0
+    # Snap to the nearest step (round half away from zero so +2.5 -> +5,
+    # -2.5 -> -5, symmetric about zero).
+    step = CALIBRATION_STEP_MS
+    snapped = int((abs(ms) + step / 2) // step) * step
+    snapped = snapped if ms >= 0 else -snapped
+    return max(-CALIBRATION_MS_LIMIT, min(CALIBRATION_MS_LIMIT, snapped))
+
+
+# Overlay render-rate presets (frames/sec). ``0`` is the "smooth"
+# sentinel: render at the platform's native cadence (Windows rAF at the
+# display refresh, Android's 100 Hz centisecond tick) without throttling.
+# The explicit presets let a user cap redraws to save power on a hot or
+# battery-bound device. iOS keeps its own ``PiPFrameRate`` enum (no smooth
+# sentinel — PiP is always self-driven off a timer). Cross-platform
+# contract shared by Windows + Android; mirror in Kotlin / TypeScript.
+OVERLAY_FPS_SMOOTH = 0
+OVERLAY_FPS_PRESETS: tuple[int, ...] = (10, 15, 30, 60, 120)
+
+
+def sanitize_overlay_fps(value: object) -> int:
+    """Coerce any input into a supported overlay frame-rate cap.
+
+    Returns one of :data:`OVERLAY_FPS_PRESETS` or
+    :data:`OVERLAY_FPS_SMOOTH` (``0`` = unthrottled). Anything outside the
+    preset set — including ``None`` / strings / floats / a forward-version
+    value — degrades to the smooth default so a hand-edited or
+    backup-restored config can never strand the overlay on a nonsensical
+    rate. Cross-platform contract — identical preset set in Kotlin / TS.
+    """
+
+    try:
+        fps = int(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError, OverflowError):
+        return OVERLAY_FPS_SMOOTH
+    return fps if fps in OVERLAY_FPS_PRESETS else OVERLAY_FPS_SMOOTH
 
 
 def snap_utc_ns_to_centisecond(now_utc_ns: int) -> int:

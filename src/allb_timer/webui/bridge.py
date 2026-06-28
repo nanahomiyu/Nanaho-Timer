@@ -24,6 +24,8 @@ from allb_timer.core.simple_timer import (
     MAX_OFFSETS,
     OFFSET_MS_LIMIT,
     normalize_battle_time,
+    sanitize_calibration_ms,
+    sanitize_overlay_fps,
 )
 from allb_timer.webui.sync_service import estimate_payload
 from allb_timer.windows.settings import (
@@ -85,8 +87,13 @@ class Api:
 
     def get_clock_utc_ms(self) -> float:
         """Disciplined UTC now, in float ms. JS anchors against this
-        NTP-style (half-RTT midpoint), so call overhead self-corrects."""
-        return self._app.clock.authoritative_utc_ns() / 1e6
+        NTP-style (half-RTT midpoint), so call overhead self-corrects.
+
+        The manual calibration nudge is folded in here so every JS timer
+        surface shifts together; the phase boundaries (served separately)
+        never move. Default 0 leaves the disciplined clock untouched."""
+        calibration_ms = self._app.settings_bus.read().calibration_ms
+        return self._app.clock.authoritative_utc_ns() / 1e6 + calibration_ms
 
     # -- bootstrap / boundaries ------------------------------------------
     def get_bootstrap(self) -> dict:
@@ -153,6 +160,32 @@ class Api:
         self._app.apply_offsets(validated)
         return {"ok": True}
 
+    def set_calibration(self, value: object, commit: object = True) -> dict:
+        # Reject non-numeric / bool outright (bool is an int subclass), but
+        # otherwise snap+clamp defensively rather than erroring — the slider
+        # can only emit in-range multiples of the step, and a coarse manual
+        # entry is better nudged to a valid value than rejected.
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return {"ok": False}
+        calibration_ms = sanitize_calibration_ms(value)
+        self._app.apply_calibration(calibration_ms, commit=bool(commit))
+        return {"ok": True, "calibrationMs": calibration_ms}
+
+    def set_overlay_fps(self, value: object) -> dict:
+        # Reject non-numeric / bool outright; an out-of-set value snaps to
+        # the smooth default rather than erroring (the picker can only emit
+        # a valid preset, but a forward-version config could carry others).
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return {"ok": False}
+        overlay_fps = sanitize_overlay_fps(value)
+        self._app.apply_overlay_fps(overlay_fps)
+        return {"ok": True, "overlayFps": overlay_fps}
+
+    def set_show_ms(self, value: object) -> dict:
+        show_ms = bool(value)
+        self._app.apply_show_ms(show_ms)
+        return {"ok": True, "showMs": show_ms}
+
     # -- sync -------------------------------------------------------------
     def resync(self) -> dict:
         started = self._app.sync_service.manual_resync()
@@ -163,8 +196,8 @@ class Api:
         self._app.start_overlay()
         return {"ok": True}
 
-    def open_settings(self) -> dict:
-        self._app.open_settings()
+    def stop_overlay(self) -> dict:
+        self._app.stop_overlay()
         return {"ok": True}
 
     def open_order_tracker(self) -> dict:
@@ -181,6 +214,10 @@ class Api:
 
     def close_overlay_menu(self) -> dict:
         self._app.close_overlay_menu()
+        return {"ok": True}
+
+    def resize_overlay_menu(self, height: object) -> dict:
+        self._app.resize_overlay_menu(height)
         return {"ok": True}
 
     def exit_app(self) -> dict:

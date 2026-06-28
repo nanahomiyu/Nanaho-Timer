@@ -40,6 +40,13 @@ final class SharedRemoteClock: ObservableObject {
     private var forcedPool: String?
     private var persistCache: (@Sendable (OffsetCache) -> Void)?
     private var lastPersistMono: UInt64 = 0
+    /// Manual-calibration lead in ms (signed), folded into the published
+    /// `nowUtcMs` before the centisecond snap so every timer surface
+    /// (PiP card, fullscreen, setup tile) shifts together. Default 0 =
+    /// render the disciplined clock unchanged, matching Windows. Sanitised
+    /// on write by `setCalibrationMs`; seeded from `TimerAppModel` on
+    /// bootstrap.
+    private var calibrationMs: Int64 = 0
 
     private static let primaryProvider = "cloudflare-ntp"
     private static let fallbackProvider = "auto"
@@ -88,6 +95,15 @@ final class SharedRemoteClock: ObservableObject {
         requestImmediateResync()
     }
 
+    /// Apply the manual-calibration lead in real time. Sanitised here so a
+    /// raw value can never push the lead out of the ±1 s contract. The next
+    /// tick (≤10 ms away) re-publishes `nowUtcMs` with the new lead, so the
+    /// PiP / fullscreen / setup surfaces shift immediately. Persistence is
+    /// the caller's job (`TimerAppModel` writes UserDefaults).
+    func setCalibrationMs(_ ms: Int64) {
+        calibrationMs = SessionTimeline.sanitizeCalibrationMs(ms)
+    }
+
     /// Call once early in app startup. Subsequent calls are no-ops.
     func ensureStarted() {
         guard !started else { return }
@@ -127,9 +143,7 @@ final class SharedRemoteClock: ObservableObject {
             )
             // ``self`` is ``@MainActor``-isolated and the resume of
             // this Task lands on the main actor's executor, so the
-            // assignment runs on the main thread. The previous
-            // ``await MainActor.run { ... }`` was a redundant actor
-            // hop on a single ``@Published`` write.
+            // assignment runs on the main thread without an actor hop.
             self.status = newStatus
             self.isResyncing = false
         }
@@ -141,7 +155,7 @@ final class SharedRemoteClock: ObservableObject {
         var lastPublished: Int64 = .min
         while !Task.isCancelled {
             let nowNs = await clock.authoritativeUtcNs()
-            let snapped = snapToCentisecond(Int64(nowNs / 1_000_000))
+            let snapped = snapToCentisecond(Int64(nowNs / 1_000_000) + calibrationMs)
             if snapped != lastPublished {
                 // Direct assignment — this method is ``@MainActor``-
                 // isolated so the write lands on the main thread

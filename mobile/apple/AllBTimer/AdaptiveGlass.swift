@@ -33,7 +33,7 @@ extension View {
         isDark: Bool,
         interactive: Bool = false,
     ) -> some View {
-        if #available(iOS 26, *) {
+        if #available(iOS 26, macOS 26, *) {
             self.glassEffect(
                 interactive ? .regular.interactive() : .regular,
                 in: shape,
@@ -47,7 +47,7 @@ extension View {
     /// Capsule glass — the `.glassEffect()` default shape (chips, pills).
     @ViewBuilder
     func adaptiveGlassCapsule(isDark: Bool, interactive: Bool = false) -> some View {
-        if #available(iOS 26, *) {
+        if #available(iOS 26, macOS 26, *) {
             self.glassEffect(interactive ? .regular.interactive() : .regular)
         } else {
             self.background(.ultraThinMaterial, in: Capsule())
@@ -70,7 +70,7 @@ struct AdaptiveGlassGroup<Content: View>: View {
     }
 
     var body: some View {
-        if #available(iOS 26, *) {
+        if #available(iOS 26, macOS 26, *) {
             GlassEffectContainer(spacing: spacing) { content }
         } else {
             content

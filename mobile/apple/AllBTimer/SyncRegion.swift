@@ -12,15 +12,18 @@ import Foundation
 ///
 /// Raw values are persisted in UserDefaults and must stay byte-for-byte
 /// identical to the Windows ``sync_region`` value set
-/// (``detect / cn / hk / jp / tw / au / global``) and the Android
-/// ``ConfigStore.syncRegion`` pref.
+/// (``detect / cn / hk / mo / jp / tw / my / au / us / global``) and the
+/// Android ``ConfigStore.syncRegion`` pref.
 enum SyncRegion: String, CaseIterable, Identifiable, Sendable {
     case detect
     case cn
     case hk
+    case mo
     case jp
     case tw
+    case my
     case au
+    case us
     // Backtick-escaped defensively; the implicit raw value is still
     // the plain string "global".
     case `global`
@@ -48,9 +51,12 @@ enum SyncRegion: String, CaseIterable, Identifiable, Sendable {
         case .detect: return "region_auto"
         case .cn: return "region_cn"
         case .hk: return "region_hk"
+        case .mo: return "region_mo"
         case .jp: return "region_jp"
         case .tw: return "region_tw"
+        case .my: return "region_my"
         case .au: return "region_au"
+        case .us: return "region_us"
         case .global: return "region_global"
         }
     }

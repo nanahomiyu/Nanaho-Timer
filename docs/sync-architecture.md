@@ -61,10 +61,13 @@ produce a synced consensus.
 |---|---|---|
 | `Asia/Shanghai` (+ `Urumqi`, `Chongqing`, `Harbin`, `PRC`) | `cn` | `ntp.tencent.com`, `cn.pool.ntp.org`. **Google and NIST are dropped** because they are GFW-unreliable. |
 | `Asia/Hong_Kong` | `hk` | `stdtime.gov.hk` (Hong Kong Observatory atomic clock) |
+| `Asia/Macau` | `mo` | `time.smg.gov.mo` (Macau SMG national time service) promoted to primary, then `stdtime.gov.hk` (HK is ~60 km away). `mo.pool.ntp.org` has no active servers, so it is deliberately not used. |
 | `Asia/Tokyo` / `Japan` | `jp` | `ntp.nict.jp` promoted to primary |
 | `Asia/Taipei` | `tw` | `time.stdtime.gov.tw`, `tock.stdtime.gov.tw` (Chunghwa Telecom stratum-1) |
+| `Asia/Kuala_Lumpur` / `Asia/Kuching` | `my` | `mst.sirim.my` (SIRIM Malaysian Standard Time stratum-1) promoted to primary, then `0.my.pool.ntp.org` |
 | `Australia/*` / `Antarctica/Macquarie` | `au` | `0.au.pool.ntp.org`, `1.au.pool.ntp.org` (GeoDNS to nearest AU host) |
-| anything else (UTC, US, EU, VPN egress, …) | `auto` | n/a — uses the universal pool |
+| US zones (explicit `_US_IANA_ZONES` set + `US/*`) | `us` | `time.nist.gov` (NIST anycast) promoted to primary, then `0.us.pool.ntp.org`. The `America/*` prefix is shared with Canada / Mexico / Latin America, so US zones are matched by an explicit allowlist, never by prefix. |
+| anything else (UTC, EU, non-US `America/*`, VPN egress, …) | `auto` | n/a — uses the universal pool |
 
 This is a **cross-platform contract** — the mapping lives in
 `sync.py::REGIONAL_POOLS` + `select_pool_by_tz`, Kotlin
@@ -88,11 +91,11 @@ through `core.sync.resolve_local_iana_tz` first, which:
    system display language, and maps it through `WINDOWS_TZ_TO_IANA`.
    This path avoids spawning `tzutil /g` (a ~126 ms subprocess) — the
    setup-screen poll calls it once per second, so a per-second subprocess
-   spawn `--noconsole` PyInstaller build mode is unworkable. The winreg
+   spawn under `--noconsole` PyInstaller build is unworkable. The winreg
    read is ~0.014 ms and returns the same English name. Do not regress
    to a `tzutil` subprocess.
 
-   > **Note:** a subprocess-poll mode is *unsupported* under
+   > Note: a subprocess-poll mode is *unsupported* under
    > `--noconsole` PyInstaller builds — without `CREATE_NO_WINDOW` it
    > flashes a cmd window per call, and with the flag it freezes the
    > GUI thread per call.
@@ -112,47 +115,47 @@ language** (`GetUserDefaultLocaleName`). Decision order:
 
 1. `geo == CN` → `Asia/Shanghai`. Physically on the mainland → the
    GFW-aware pool wins regardless of reading language.
-2. `geo ∈ {HK, MO}` → `Asia/Hong_Kong` (Macau shares HK's anchors).
+2. `geo == HK` → `Asia/Hong_Kong`; `geo == MO` → `Asia/Macau` (Macau has
+   its own `mo` pool now, anchored on `time.smg.gov.mo` with
+   `stdtime.gov.hk` as the nearby fallback).
 3. Region is absent or **inconsistent with this zone** — e.g. `geo ==
    TW` while the OS reports China Standard Time, which is impossible for
    a real Taiwan user (they get `Asia/Taipei` from a different registry
-   zone). The region is noise, so defer to the language: `zh-HK`/`zh-MO`
-   → Hong Kong, `*-CN` → mainland.
+   zone). The region is noise, so defer to the language: `zh-MO` →
+   Macau, `zh-HK` → Hong Kong, `*-CN` → mainland.
 4. No clear signal → mainland default.
 
-A geo-only version regressed the very common HK configuration of
+A geo-only decision regressed the very common HK configuration of
 *region = Taiwan* (shared Traditional Chinese, app-store availability)
 with a `zh-HK` display language → it landed on mainland. A locale-only
-version (the original) missed HK users on English (`en-US`) Windows.
+decision (the original) missed HK users on English (`en-US`) Windows.
 The union of both signals catches both; the rest fall to the manual
 Region override (next paragraph).
 
 **Manual override.** When auto-detection is still wrong (a VPN, a
 mis-set region, a country with no regional pool), the Windows setup
 screen exposes a **Region** picker backed by `AppSettings.sync_region`
-∈ `{detect, cn, hk, jp, tw, au, global}`. `resolve_provider_family`
-maps it to a pool family (`detect` → `select_pool_by_tz`, `global` →
-`auto`, else the regional family). The override is **NTP-pool-only** —
-timer / battle-time math always uses the real OS timezone. A forced
-regional choice also re-points the steady-state widen target at that
-regional pool, so a mainland-CN user never widens onto GFW hosts even
-in steady state. The override is available on all three platforms (iOS /
-Android receive a clean IANA id from the OS and rarely misclassify);
-both mobile platforms mirror the picker for VPN / travel cases: Apple
-`SyncRegion.swift` (persisted at `allbtimer.apple.sync-region.v1`,
-applied via `SharedRemoteClock.setSyncRegion`) and Android
-`SyncRegion.kt` (persisted as `syncRegion` in the `nanaho_timer`
-prefs, applied via `SharedRemoteClock.setSyncRegion`). All three
-platforms share the same value set, the same NTP-pool-only semantics,
-the same forced steady-state / widen-target behaviour, and an
-immediate re-sync on change.
+∈ `{detect, cn, hk, mo, jp, tw, my, au, us, global}`.
+`resolve_provider_family` maps it to a pool family (`detect` →
+`select_pool_by_tz`, `global` → `auto`, else the regional family). The
+override is **NTP-pool-only** — timer / battle-time math always uses the
+real OS timezone. A forced regional choice also re-points the
+steady-state widen target at that regional pool, so a mainland-CN user
+never widens onto GFW hosts even in steady state. All three platforms
+share the same value set, the same NTP-pool-only semantics, the same
+forced steady-state / widen-target behaviour, and an immediate re-sync
+on change: Apple `SyncRegion.swift` (persisted at
+`allbtimer.apple.sync-region.v1`, applied via
+`SharedRemoteClock.setSyncRegion`) and Android `SyncRegion.kt`
+(persisted as `syncRegion` in the `nanaho_timer` prefs, applied via
+`SharedRemoteClock.setSyncRegion`).
 
 **The same fixed-offset object is unsafe for timer math too.** That
 `datetime.timezone(...)` only knows the offset captured at startup —
 it does not know the underlying DST rule. A session left running
 across a transition (e.g. a Los Angeles user's app open across
 March 8, 2026 02:00 → 03:00 PDT) would resolve "08:00 PM local"
-against the static UTC-8 offset and shift the timer by exactly one
+against the frozen UTC-8 offset and shift the timer by exactly one
 hour relative to wall-clock truth.
 
 The launcher therefore **also** uses `resolve_local_iana_tz` for the
@@ -162,7 +165,7 @@ the tzdata table on every conversion, so a session that crosses a
 DST boundary follows the rule. If IANA resolution fails (a localized
 display name not in `WINDOWS_TZ_TO_IANA`) the helper falls back to
 the original `datetime.timezone(...)` — still wrong across DST, but
-no worse in that edge.
+no worse than before in that edge.
 
 ### Cold-start consensus floor
 
@@ -183,8 +186,7 @@ The signal is plumbed through:
 - Android: `ClockStatus.acceptedServerCount: Int`
 - Apple: `SyncStatus.acceptedServerCount: Int`
 
-The widen logic lives in the Windows sync loop
-(`webui/sync_service.py`),
+The widen logic lives in `webui/sync_service.py::_sync_loop`,
 `SharedRemoteClock.kt::syncLoop`, and
 `SharedRemoteClock.swift::runSyncLoop`. The threshold itself is a
 **cross-platform contract** — keep `MIN_CONSENSUS_SERVERS` /
@@ -198,41 +200,28 @@ compare against.
 A regional pool whose hosts are all unreachable produces zero valid
 samples in a round. `DisciplinedClock.estimate(accepted_servers=...)`
 distinguishes `None` (passive snapshot — fall back to configured pool)
-from `()` (a live round produced zero consensus — propagate verbatim):
-
-- `DisciplinedClock.estimate(accepted_servers=...)` now distinguishes
-  `None` (passive snapshot — fall back to configured pool) from `()`
-  (a live round produced zero consensus — propagate verbatim).
-
-- `DisciplinedClock.estimate(accepted_servers=...)` now distinguishes
-  `None` (passive snapshot — fall back to configured pool) from `()`
-  (a live round produced zero consensus — propagate verbatim).
-- `accept_samples` returns `self.estimate(accepted_servers=())` on
-  the no-live-server branch.
-- The launcher's cold-start widen gate sees `0 < 3` and widens to
-  `auto` even when the state machine still reports HOLDOVER.
-
-Android/Apple already default `acceptedServerCount = 0` on the
-zero-sample branch and do not need this fix.
+from `()` (a live round produced zero consensus — propagate verbatim).
+`accept_samples` returns `self.estimate(accepted_servers=())` on
+the no-live-server branch. The launcher's cold-start widen gate sees
+`0 < 3` and widens to `auto` even when the state machine still reports
+HOLDOVER. Android/Apple already default `acceptedServerCount = 0` on the
+zero-sample branch.
 
 ### Sample-history scoping (Python ↔ Android/Apple parity)
 
 Python's `DisciplinedClock` keeps `_sample_history` as a
 per-server `deque(maxlen=MAX_SAMPLES_PER_SERVER)` to stabilise
-per-server estimates across rounds. The earlier `accept_samples` then
-iterated the *full* history dict — every server ever sampled — when
-computing consensus. Cold start on a regional pool followed by
-steady-state on `cloudflare-ntp` would still fold the regional
-hosts' (now-stale) offsets into the consensus median, diverging
-from Android `NtpSyncClient.kt::sync` and Apple
+per-server estimates across rounds. `accept_samples` scopes consensus
+to `current_round_servers` (the set of servers that returned a valid
+sample on the current `accept_samples` call). The per-server deque is
+consulted *within* that set so multi-sample stability is preserved,
+and stale hosts from earlier rounds do not influence the answer once
+they fall out of the active pool. Without this scoping, cold start on a
+regional pool followed by steady-state on `cloudflare-ntp` would still
+fold the regional hosts' (now-stale) offsets into the consensus median,
+diverging from Android `NtpSyncClient.kt::sync` and Apple
 `NTPClient.swift::sync`, both of which only consider current-round
 samples per server.
-
-Python scopes consensus to `current_round_servers` (the set of
-servers that returned a valid sample on the current `accept_samples`
-call). The per-server deque is consulted *within* that set so
-multi-sample stability is preserved, and stale hosts do not
-influence the answer once they fall out of the active pool.
 
 ### NTP packet validation
 
@@ -256,18 +245,12 @@ unreachable (e.g. an IPv6 entry on a network that only reaches the
 public Internet via IPv4) the probe falls back to the next resolved
 address inside the same probe.
 
-The earlier Python `sync.NtpClient.probe` and Kotlin
-`NtpSyncClient.probe` captured the outgoing transmit timestamp
-(`t1_wall_ns`, plus the packet bytes at offset 40) **once before**
-the address loop. The IPv4 fallback then computed
-`delay = (t4 - t1) - (t3 - t2)` against a `t1` from before the IPv6
-attempt began — inflating the delay by the full timeout (1.2 s).
-That always exceeded `HARD_MAX_DELAY_MS = 200 ms` so the sample was
-silently dropped and the host looked dead, even though the IPv4 path
-was perfectly healthy.
-
-Both probes now regenerate the packet (and therefore the transmit
-timestamp written at offset 40) inside the per-address loop. Apple's
+Python `sync.NtpClient.probe` and Kotlin
+`NtpSyncClient.probe` regenerate the packet (and therefore the transmit
+timestamp written at offset 40) inside the per-address loop. Without
+regeneration, the IPv4 fallback delay inflates by the full IPv6 timeout
+(1.2 s), always exceeding `HARD_MAX_DELAY_MS = 200 ms` and silently
+dropping an otherwise healthy path. Apple's
 `NTPClient` is unaffected because `NWConnection` resolves and
 fails-over internally, never exposing a per-address loop.
 
@@ -296,9 +279,9 @@ median by more than
 threshold = max(3 * MAD, 8 ms)
 ```
 
-is dropped. The `8 ms` floor is tighter than the older `12 ms` floor — it
-directly enforces the centisecond goal. If a server drifts by more than a
-visible tick from the rest of the pool, we stop listening to it.
+is dropped. The `8 ms` floor directly enforces the centisecond goal: if
+a server drifts by more than a visible tick from the rest of the pool,
+we stop listening to it.
 
 If every server ends up rejected (pathological case — network split) we
 fall back to the unfiltered list rather than refuse to sync.
@@ -315,7 +298,7 @@ utc_now = utc_ref + (mono_now - mono_ref) * (1 + drift_ppm / 1e6) + slew
 - `drift_ppm` is a rolling linear regression over the last 32 sync
   observations. Clamped to ±200 ppm so a single bad sample cannot push
   it into absurd territory.
-- `slew` is a progressive "nudge" of up to ±50 ms applied over 0.75-10s
+- `slew` is a progressive "nudge" of up to ±50 ms applied over 0.75-10 s
   after each sync so the visible clock never jumps backwards. Larger
   residuals (> 50 ms) are stepped atomically instead because the user is
   already way off and a slow slew would lie.
@@ -371,17 +354,16 @@ different platforms. The canonical values are:
 
 These are instantiated identically in:
 
-- `src/allb_timer/webui/app.py` (current Windows UI) →
+- `src/allb_timer/webui/app.py` (Windows UI) →
   `DisciplinedClock(frame_rate_hz=120.0, scheduler_bound_ms=0.6)`
 - `mobile/android/.../SharedRemoteClock.kt` →
   `DisciplinedClock(frameRateHz = 120.0, schedulerBoundMs = 0.6)`
 - `mobile/apple/.../SharedRemoteClock.swift` →
   `DisciplinedClock(frameRateHz: 120.0, schedulerBoundMs: 0.6)`
 
-Python clamps `scheduler_bound_ms` to `[0.1, 6.0]` rather than the
-earlier `[1.0, 6.0]` so a 0.6 ms value is preserved instead of silently
-rounded up to 1.0 — otherwise Windows would report a higher uncertainty
-than the mobile clients for the same network.
+Python clamps `scheduler_bound_ms` to `[0.1, 6.0]` so a 0.6 ms value is
+preserved instead of silently rounded up to 1.0 — otherwise Windows would
+report a higher uncertainty than the mobile clients for the same network.
 
 ## 6. Cold-start strategy
 
@@ -391,7 +373,7 @@ to make the user stare at a greyed-out Start button for 10 seconds.
 
 Strategy: **first sync uses the full `auto` pool in parallel**, giving
 the consensus filter 8 simultaneous data points. Python/Kotlin/Swift all
-now issue the burst as concurrent sockets (Python thread pool, Kotlin
+issue the burst as concurrent sockets (Python thread pool, Kotlin
 `async {} / awaitAll()`, Swift `withTaskGroup`). On a healthy network the
 disciplined clock is GREEN in roughly `timeout_ms` + a few milliseconds.
 
@@ -419,29 +401,34 @@ Per the simplified UX rule:
 
 ## 8. What this architecture does NOT try to do
 
-- **It does not try to rendezvous through a coordinator.** The older
-  coordinator-backed strict mode is on ice. We found that the moment we
-  ship a backend that every device must reach, non-technical users
-  cannot use the app. True UTC is already a global, free rendezvous
-  point; every device converging to it is enough.
+- **It does not try to rendezvous through a coordinator.** True UTC is
+  already a global, free rendezvous point; every device converging to it
+  is enough. A coordinator-backed mode was considered and rejected
+  because a backend that every device must reach prevents non-technical
+  users from using the app.
 - **It does not attempt sub-millisecond accuracy.** The display is
   centisecond-snapped; stretching for 1 ms would not change what a human
   sees and would regress robustness to packet jitter.
 - **It does not assume emulator-visible lag equals clock error.** The
-  Android build adds a small *presentation* compensation (≈ 120 ms) only
-  when running under an emulator — the emulator's composition pipeline is
-  visibly late even when the disciplined clock is correct. Real hardware
-  paths on Android render the disciplined clock directly, matching the
-  Windows launcher and the Apple PiP / fullscreen surfaces. Android does
-  NOT apply a real-device display lead — direct render keeps it
-  centisecond-aligned with the other platforms.
+  Android emulator's composition pipeline is visibly late even when the
+  disciplined clock is correct. The manual calibration control (default 0
+  on every device) covers any per-device display lag; there is no
+  emulator-specific detection or hardcoded compensation constant. The
+  Android timer renders the disciplined clock directly, matching the
+  Windows launcher and the Apple PiP / fullscreen surfaces.
+- **Manual calibration is a cross-platform contract.** All three platforms
+  expose a collapsible, default-0 calibration control (±1 s, 5 ms step,
+  `sanitize_calibration_ms` / `sanitizeCalibrationMs`) that adds a signed
+  ms nudge to the displayed "now" before the centisecond snap. The phase
+  boundaries never move; only the rendered clock shifts. Default 0 leaves
+  every platform rendering the disciplined clock unchanged.
 
 ## 10. Warm-start offset cache
 
-Each client persists the last known-good offset to its settings store,
-and on the next launch seeds the disciplined clock before any NTP packet
-goes out. The UI then reports `HOLDOVER ±Xms` immediately and the first
-real NTP reply collapses `X` to the GREEN band in one round-trip.
+Each client persists the last known-good offset to its existing settings
+store, and on the next launch seeds the disciplined clock before any NTP
+packet goes out. The UI then reports `HOLDOVER ±Xms` immediately and the
+first real NTP reply collapses `X` to the GREEN band in one round-trip.
 
 | Platform | Storage | Keys |
 |---|---|---|
@@ -495,7 +482,7 @@ At 50 ppm drift (worst-case crystal spec), 60 s adds only 3 ms of
 error — well under the 12 ms GREEN ceiling. The 15/30/60 s ladder
 also lets the cellular radio enter idle between polls (TailEnder
 study: 60% of radio energy is tail at <30 s intervals), cutting
-battery drain ~70-80% versus the old 4/7/15 s cadence.
+battery drain ~70-80% versus a tighter cadence.
 
 This is identical on all three platforms — Python
 `sync_service.py::steady_state_sleep_seconds`, Kotlin
@@ -511,7 +498,7 @@ This is identical on all three platforms — Python
 | Steady-state widened (uncertainty > 18 ms) | 1 | 5 | `STEADY_STATE_SKIP_HOSTS` | 90 ms |
 | UNSYNCED retry (auto pool) | 1 | 5 | `STEADY_STATE_SKIP_HOSTS` | 90 ms |
 
-`STEADY_STATE_SKIP_HOSTS` is an immutable set containing `ntp.nict.jp` — excludes
+`STEADY_STATE_SKIP_HOSTS = frozenset({"ntp.nict.jp"})` — excludes
 NICT from the widened and UNSYNCED-retry paths to respect its
 ≤20 req/hr/client public-pool policy. NICT is still used during
 cold-start iburst (4 packets, well under the cap) and manual re-sync
@@ -559,10 +546,9 @@ zone) must reach the timer math, the surfaces, and the displayed
 
 | Surface | Listener | Action |
 |---------|----------|--------|
-| Windows launcher | tz watcher daemon thread (`webui/app.py`) | If IANA changed: rebuild `self.local_tz` via `_resolve_dst_aware_zone`, refresh tile, push new zone into the floating overlay via `update_preferences(local_tz=...)` / re-push boundaries to all WebView2 windows. If only the offset changed (same-zone DST flip): refresh the tile only — `ZoneInfo` already follows the rule for math. |
-| Android `OverlayService` + `FullscreenTimerActivity` | `BroadcastReceiver` on `Intent.ACTION_TIMEZONE_CHANGED` | Rebuild `SessionTimeline` with the same `battleTime` against `ZoneId.systemDefault()`. |
-| Apple `TimerAppModel` | Combine subscription on `.NSSystemTimeZoneDidChange` (zone identifier change) + per-tick `secondsFromGMT()` poll inside `refresh(from:)` (same-zone DST flip) | Update `timeZoneId` + `timezoneLabel`. Cached `DateFormatter` and `SessionTimeline` invalidate via their cache keys and rebuild on next 100 Hz tick. |
-| Apple `PiPTimerSheet` | `.onChange(of: timeZoneId / battleTime / pipFrameRate)` | Re-issue `pipController.configure(...)` so the long-lived `cardTextProvider` closure recaptures a fresh `SessionTimeline`. |
+| Windows | `WebUIApp._tz_watch_tick` (tz watcher on the synced-clock tick) | If IANA changed: rebuild `self.local_tz` via `_resolve_dst_aware_zone`, refresh the tile, and re-push `boundariesChanged` to all WebView2 windows (so the live overlay re-interprets the battle wall-clock too). If only the offset changed (same-zone DST flip): refresh the tile only — `ZoneInfo` already follows the rule for math. |
+| Android | `BroadcastReceiver` on `Intent.ACTION_TIMEZONE_CHANGED` | Rebuild `SessionTimeline` with the same `battleTime` against `ZoneId.systemDefault()`. |
+| Apple | Combine subscription on `.NSSystemTimeZoneDidChange` (zone identifier change) + per-tick `secondsFromGMT()` poll inside `refresh(from:)` (same-zone DST flip) | Update `timeZoneId` + `timezoneLabel`. Cached `DateFormatter` and `SessionTimeline` invalidate via their cache keys and rebuild on next 100 Hz tick. |
 
 `NSSystemTimeZoneDidChange` does *not* fire for same-zone DST
 transitions — that is why Apple also polls `secondsFromGMT()`. Windows
@@ -598,5 +584,4 @@ first composition path:
 - **Android `MainActivity`**: wraps `SessionTimeline.splitBattleTime(savedConfig.battleTime)`
   in `runCatching` and falls back to `splitBattleTime(defaultBattleTime())`.
 - **Windows `AppSettings`** and **Apple `TimerAppModel`**: persisted
-  values are validated when read; both already gate composition behind
-  the parser.
+  values are validated when read; both gate composition behind the parser.

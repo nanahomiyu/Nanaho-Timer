@@ -11,9 +11,11 @@
  * box and glyphs stay proportional. A scale-to-fit transform still
  * guards the far-out WAITING phase where minutes outgrow two digits.
  *
- * Interaction: drag anywhere (pywebview easy_drag), double-click reopens
- * settings, right-click opens the popup menu *window* (the box itself is
- * too small to host a DOM menu — it cropped).
+ * Interaction: drag anywhere (pywebview easy_drag); right-click opens the
+ * popup menu *window* (the box itself is too small to host a DOM menu — it
+ * cropped). The setup window stays visible while the overlay runs, so there
+ * is no double-click-to-reopen-settings anymore - edits there flow to the
+ * overlay live.
  */
 
 import { useEffect, useRef } from "react";
@@ -42,6 +44,8 @@ export function OverlayWindow() {
   const rightOffsetRef = useRef<HTMLSpanElement>(null);
 
   const scale = (settings?.overlay_scale ?? 100) / 100;
+  const overlayFps = settings?.overlay_fps ?? 0;
+  const showMs = settings?.show_ms ?? true;
   const offsets = settings?.advanced_mode_enabled
     ? settings.offsets_ms.slice(0, 2)
     : [];
@@ -49,15 +53,24 @@ export function OverlayWindow() {
 
   useEffect(() => {
     if (!boundaries) return;
+    // Render cadence: smooth (0) drives the loop off requestAnimationFrame
+    // at the display refresh; a preset throttles to a self-scheduled
+    // setTimeout at `1000/fps`, so capped mode genuinely sleeps the CPU
+    // between frames instead of waking 60x/s only to skip the work.
+    const frameDelayMs = overlayFps > 0 ? 1000 / overlayFps : 0;
     let raf = 0;
+    let timeout = 0;
     let lastMm = "";
     let lastSs = "";
     let lastCc = "";
     const offsetTexts = ["", ""];
+    const schedule = () => {
+      if (frameDelayMs > 0) timeout = window.setTimeout(tick, frameDelayMs);
+      else raf = requestAnimationFrame(tick);
+    };
     const fit = () => {
       // Fixed window box + growing minutes field: scale-to-fit when the
-      // rendered line outgrows the box (the timer scales down to fit
-      // instead).
+      // rendered line outgrows the box (legacy truncated instead).
       const row = rowRef.current;
       if (!row) return;
       row.style.transform = "none";
@@ -65,7 +78,7 @@ export function OverlayWindow() {
       if (overflow > 1) row.style.transform = `scale(${1 / overflow})`;
     };
     const tick = () => {
-      raf = requestAnimationFrame(tick);
+      schedule();
       const now = utcNowMs();
       if (now === null) return;
       const snapped = snapUtcMsToCentisecond(now);
@@ -86,7 +99,9 @@ export function OverlayWindow() {
         ssRef.current.textContent = ss;
         lastSs = ss;
       }
-      if (cc !== lastCc && ccRef.current) {
+      // When "show ms" is off the CC span is unmounted (see OverlayLine);
+      // skip the write so we never touch a detached ref.
+      if (showMs && cc !== lastCc && ccRef.current) {
         ccRef.current.textContent = cc;
         lastCc = cc;
       }
@@ -107,17 +122,17 @@ export function OverlayWindow() {
     // Fonts swap in after first paint; a fit computed against the
     // fallback face is stale once Inter loads.
     void document.fonts.ready.then(fit);
-    raf = requestAnimationFrame(tick);
+    schedule();
     return () => {
       window.removeEventListener("resize", fit);
       cancelAnimationFrame(raf);
+      window.clearTimeout(timeout);
     };
-    // offsets/scale are derived from settings; key the loop on their
-    // serialised value so an edit rebuilds the closure.
+    // offsets/scale/fps/show-ms are derived from settings; key the loop on
+    // their serialised value so an edit rebuilds the closure (and re-fits
+    // the line after the CC span mounts/unmounts).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [boundaries, JSON.stringify(offsets), scale]);
-
-  const openSettings = () => void api().then((b) => b.open_settings());
+  }, [boundaries, JSON.stringify(offsets), scale, overlayFps, showMs]);
 
   return (
     <div
@@ -132,7 +147,6 @@ export function OverlayWindow() {
         overflow: "hidden",
         cursor: "default",
       }}
-      onDoubleClick={openSettings}
       onContextMenu={(e) => {
         e.preventDefault();
         void api().then((b) => b.open_overlay_menu());
@@ -152,7 +166,12 @@ export function OverlayWindow() {
           whiteSpace: "nowrap",
         }}
       >
-        <OverlayLine mmRef={mmRef} ssRef={ssRef} ccRef={ccRef} />
+        <OverlayLine
+          mmRef={mmRef}
+          ssRef={ssRef}
+          ccRef={ccRef}
+          showMs={showMs}
+        />
       </div>
       {hasOffsets && (
         <div
@@ -178,6 +197,7 @@ function OverlayLine(props: {
   mmRef: React.RefObject<HTMLSpanElement | null>;
   ssRef: React.RefObject<HTMLSpanElement | null>;
   ccRef: React.RefObject<HTMLSpanElement | null>;
+  showMs: boolean;
 }) {
   const colonStyle = {
     color: "var(--overlay-colon)",
@@ -191,8 +211,14 @@ function OverlayLine(props: {
       <span ref={props.mmRef}>00</span>
       <span style={colonStyle}>:</span>
       <span ref={props.ssRef}>00</span>
-      <span style={colonStyle}>:</span>
-      <span ref={props.ccRef}>00</span>
+      {/* "show ms" off → drop the centisecond field and its colon; the
+          window box narrows in Python to hug the shorter MM:SS line. */}
+      {props.showMs && (
+        <>
+          <span style={colonStyle}>:</span>
+          <span ref={props.ccRef}>00</span>
+        </>
+      )}
     </span>
   );
 }

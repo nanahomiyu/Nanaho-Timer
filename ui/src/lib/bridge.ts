@@ -21,11 +21,24 @@ export interface SettingsSnapshot {
   theme: ThemeKey;
   advanced_mode_enabled: boolean;
   offsets_ms: number[];
+  calibration_ms: number;
+  overlay_fps: number;
+  show_ms: boolean;
   sync_region: SyncRegion;
   order_tracker: unknown;
 }
 
-export type SyncRegion = "detect" | "cn" | "hk" | "jp" | "tw" | "au" | "global";
+export type SyncRegion =
+  | "detect"
+  | "cn"
+  | "hk"
+  | "mo"
+  | "jp"
+  | "tw"
+  | "my"
+  | "au"
+  | "us"
+  | "global";
 
 export interface SyncStatus {
   state: "UNSYNCED" | "HOLDOVER" | "GREEN" | "YELLOW" | "RED";
@@ -115,13 +128,20 @@ interface PywebviewApi {
   set_sync_region(v: SyncRegion): Promise<{ ok: boolean }>;
   set_advanced_mode(v: boolean): Promise<{ ok: boolean }>;
   set_offsets(v: number[]): Promise<{ ok: boolean }>;
+  set_calibration(
+    v: number,
+    commit: boolean,
+  ): Promise<{ ok: boolean; calibrationMs?: number }>;
+  set_overlay_fps(v: number): Promise<{ ok: boolean; overlayFps?: number }>;
+  set_show_ms(v: boolean): Promise<{ ok: boolean; showMs?: boolean }>;
   resync(): Promise<{ ok: boolean }>;
   start_overlay(): Promise<{ ok: boolean }>;
-  open_settings(): Promise<{ ok: boolean }>;
+  stop_overlay(): Promise<{ ok: boolean }>;
   open_order_tracker(): Promise<{ ok: boolean }>;
   overlay_set_pinned(v: boolean): Promise<{ ok: boolean }>;
   open_overlay_menu(): Promise<{ ok: boolean }>;
   close_overlay_menu(): Promise<{ ok: boolean }>;
+  resize_overlay_menu(height: number): Promise<{ ok: boolean }>;
   exit_app(): Promise<{ ok: boolean }>;
   orders_bootstrap(): Promise<OrdersBootstrap>;
   order_activate(side: Side, id: number): Promise<{ ok: boolean }>;

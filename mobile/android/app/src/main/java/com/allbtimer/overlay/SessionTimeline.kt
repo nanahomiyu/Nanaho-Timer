@@ -67,7 +67,7 @@ class SessionTimeline(
         return if (seconds < 10) "0$seconds" else seconds.toString()
     }
 
-    fun formatRemaining(nowUtcMs: Long): String {
+    fun formatRemaining(nowUtcMs: Long, showCentiseconds: Boolean = true): String {
         val totalCentiseconds = ((snapshot(nowUtcMs).remainingMs.coerceAtLeast(0L) + 5L) / 10L)
         val minutes = (totalCentiseconds / 6_000L).toInt()
         val seconds = ((totalCentiseconds % 6_000L) / 100L).toInt()
@@ -85,8 +85,15 @@ class SessionTimeline(
         appendZeroPaddedMinutes(sb, minutes)
         sb.append(':')
         appendTwoDigit(sb, seconds)
-        sb.append(':')
-        appendTwoDigit(sb, centiseconds)
+        // ``showCentiseconds=false`` (the "show ms" toggle off) drops the
+        // ``:CC`` field for a compact MM:SS readout; the WRAP_CONTENT
+        // overlay box re-measures to hug the shorter line. Same MM:SS the
+        // full readout shows. Cross-platform contract — Python
+        // ``format_timer_centiseconds(show_centiseconds=)`` and Swift.
+        if (showCentiseconds) {
+            sb.append(':')
+            appendTwoDigit(sb, centiseconds)
+        }
         return sb.toString()
     }
 
@@ -135,6 +142,51 @@ class SessionTimeline(
                 .filterNotNull()
                 .filter { it >= -OFFSET_MS_LIMIT_MS && it <= OFFSET_MS_LIMIT_MS }
                 .take(MAX_OFFSETS)
+        }
+
+        /**
+         * Manual-calibration bounds. A signed millisecond nudge applied to
+         * the *displayed* time (default 0 = render the disciplined clock
+         * unchanged). Mirrors Python `CALIBRATION_MS_LIMIT` /
+         * `CALIBRATION_STEP_MS` and Swift `calibrationMsLimit` /
+         * `calibrationStepMs`.
+         */
+        const val CALIBRATION_MS_LIMIT_MS: Long = 1_000L
+        const val CALIBRATION_STEP_MS: Long = 5L
+
+        /**
+         * Snap a raw calibration value to the 5 ms step and clamp to ±1 s.
+         * Null / out-of-range input degrades to 0 so a hand-edited or
+         * restored pref can never strand the timer on a nonsensical offset.
+         * Round half away from zero, symmetric about zero — identical to
+         * the Python and Swift mirrors (`sanitize_calibration_ms`).
+         */
+        fun sanitizeCalibrationMs(value: Long?): Long {
+            val ms = value ?: return 0L
+            val step = CALIBRATION_STEP_MS
+            val magnitude = ((kotlin.math.abs(ms) + step / 2L) / step) * step
+            val snapped = if (ms >= 0L) magnitude else -magnitude
+            return snapped.coerceIn(-CALIBRATION_MS_LIMIT_MS, CALIBRATION_MS_LIMIT_MS)
+        }
+
+        /**
+         * Overlay render-rate presets (frames/sec). ``0`` is the smooth
+         * sentinel - render the 100 Hz centisecond tick unthrottled; a
+         * preset caps redraws to save power. Cross-platform contract:
+         * mirrors Python `OVERLAY_FPS_SMOOTH` / `OVERLAY_FPS_PRESETS` and
+         * the Windows picker. (iOS keeps its own `PiPFrameRate` enum.)
+         */
+        const val OVERLAY_FPS_SMOOTH: Int = 0
+        val OVERLAY_FPS_PRESETS: List<Int> = listOf(10, 15, 30, 60, 120)
+
+        /**
+         * Coerce a raw frame-rate value to a supported preset or the smooth
+         * sentinel. Anything outside the preset set degrades to smooth so a
+         * hand-edited or forward-version pref can never strand the overlay
+         * on a nonsensical rate. Identical preset set in Python / TypeScript.
+         */
+        fun sanitizeOverlayFps(value: Int): Int {
+            return if (value in OVERLAY_FPS_PRESETS) value else OVERLAY_FPS_SMOOTH
         }
 
         private val twelveHourFormatter = DateTimeFormatter.ofPattern("hh:mm a", Locale.US)

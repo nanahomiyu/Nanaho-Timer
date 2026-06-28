@@ -2,11 +2,14 @@
 
 ## 主要功能
 
-- 跨平台同步倒數計時器（Windows / Android / iOS）
+- 跨平台同步倒數計時器（Windows / Android / iOS / macOS）
 - NTP 網路時間同步,所有裝置誤差約 ±10 毫秒
 - 四種語言介面：English / 繁體中文 / 简体中文 / 日本語
 - 亮色 / 深色 / 跟隨系統主題
 - 進階模式：可同時顯示最多 2 個偏移計時器
+- 手動校準：以毫秒微調顯示時間（預設 0,收合於設定畫面底部,通常無需更改）
+- 懸浮視窗更新率上限：預設「流暢」依裝置原生更新率,可選 10 / 15 / 30 / 60 / 120 fps 以限制重繪、節省電量
+- 顯示毫秒開關：預設開啟;關閉後隱藏百分秒欄位,顯示精簡的 MM:SS,懸浮視窗仍維持置中並貼合較短的文字
 - 純唯讀懸浮視窗,不讀取遊戲畫面、不注入指令
 - 內建 Inter Bold 等寬數字字體
 
@@ -22,7 +25,7 @@
 
 ## iOS（透過側載安裝）
 
-iPhone / iPad 需用第三方工具側載 `.ipa` 檔。
+iPhone / iPad 需用第三方工具側載 `.ipa` 檔。可透過 GitHub Actions 的「iOS Build」工作流程手動建置未簽名的 sideload `.ipa`（見 [`docs/apple-build.md`](docs/apple-build.md)）。
 
 > **重要**：免費 Apple ID 簽名的 app **7 天到期**,需重新簽名(re-sign)才能繼續開啟。
 
@@ -57,6 +60,17 @@ PC / Mac 端執行 **AltServer**,iPhone 端裝 **AltStore**,兩者在同一 Wi-F
 | 免費 Apple ID + Sideloadly | 7 天 | 每週手動重簽 |
 | 免費 Apple ID + AltStore | 7 天 | AltServer 執行中 + Wi-Fi(自動續簽) |
 | Apple Developer Program ($99/年) | 1 年 | 付費帳號 |
+
+## macOS
+
+macOS 版以浮動視窗（永遠置頂的懸浮計時器）取代 iOS 的子母畫面（PiP）,功能與 iOS 設定畫面相同,但沒有指令追蹤與第二螢幕全螢幕模式。
+
+可透過 GitHub Actions 的「Build iOS & macOS」工作流程手動建置未簽名的 `.app`（壓縮檔 `NanahoTimer-macos-app`）。下載解壓後:
+
+1. 將 `NanahoTimer.app` 移到「應用程式」資料夾
+2. 首次開啟時 Gatekeeper 會擋下未簽名 app,請在 Finder 中對 app 按右鍵 →「打開」→ 再次「打開」
+3. 啟動計時器後點「Start Overlay」即可顯示浮動懸浮視窗,可拖曳移動,會浮在全螢幕遊戲上層
+4. 設定畫面的「懸浮計時器大小」滑桿可在 50%～300% 之間即時縮放懸浮視窗(對應 Windows / Android 的縮放控制)
 
 ## 同步狀態
 

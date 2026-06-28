@@ -14,14 +14,15 @@ package com.allbtimer.overlay
  *
  * Persisted values must stay byte-for-byte identical to the Windows
  * ``sync_region`` value set and the Apple UserDefaults entry:
- * ``detect / cn / hk / jp / tw / au / global``.
+ * ``detect / cn / hk / mo / jp / tw / my / au / us / global``.
  */
 object SyncRegion {
     const val DETECT = "detect"
     const val GLOBAL = "global"
 
     /** Picker order matches the Windows setup screen. */
-    val VALUES: List<String> = listOf(DETECT, "cn", "hk", "jp", "tw", "au", GLOBAL)
+    val VALUES: List<String> =
+        listOf(DETECT, "cn", "hk", "mo", "jp", "tw", "my", "au", "us", GLOBAL)
 
     /** Defensive parse: anything unrecognized degrades to [DETECT]. */
     fun sanitize(value: String?): String =

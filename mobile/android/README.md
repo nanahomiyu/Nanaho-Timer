@@ -15,19 +15,19 @@ header chrome carries:
 Battle-time pickers are `ExposedDropdownMenuBox` (hour / minute / AM-PM).
 A "Re-sync" button triggers an immediate manual NTP round.
 
-**Overlay scale slider** (50–300 %) mirrors the Windows control.
+**Overlay scale slider** (50-300 %) mirrors the Windows control.
 `ConfigStore.overlayScale` (clamped int percent, default 100) +
 `OverlayHudView.applyScale` scale text sizes AND padding together so the
 box hugs the digits at every scale. Live resize goes through
 `OverlayScaleBus` (in-process StateFlow); persists on release.
 
-**Sync Region** picker (`SyncRegion.kt`) — manual NTP pool override
-(`detect` / `cn` / `hk` / `jp` / `tw` / `au` / `global`) for VPN /
-travel cases. Overrides the pool in cold start AND steady state; fires
-an immediate re-sync on change. NTP-pool-only — timer math always uses
+**Sync Region** picker (`SyncRegion.kt`) -- manual NTP pool override
+(`detect` / `cn` / `hk` / `mo` / `jp` / `tw` / `my` / `au` / `us` /
+`global`) for VPN / travel cases. Overrides the pool in cold start AND steady state; fires
+an immediate re-sync on change. NTP-pool-only -- timer math always uses
 the real OS timezone.
 
-Persisted `battleTime` is parsed defensively — if the SharedPreferences
+Persisted `battleTime` is parsed defensively -- if the SharedPreferences
 value is malformed (corruption, restore from older format) the picker
 falls back to `defaultBattleTime()` instead of crashing first composition.
 
@@ -35,12 +35,12 @@ falls back to `defaultBattleTime()` instead of crashing first composition.
 
 Two surfaces share a single `SharedRemoteClock` `nowUtcMs` `StateFlow`:
 
-- **`OverlayService`** — narrow top-center HUD via `TYPE_APPLICATION_OVERLAY`,
+- **`OverlayService`** -- narrow top-center HUD via `TYPE_APPLICATION_OVERLAY`,
   `FLAG_NOT_FOCUSABLE | FLAG_NOT_TOUCHABLE`. Foreground service so Android
   doesn't kill it. Returns `START_REDELIVER_INTENT` so a sticky restart
   re-delivers the original `EXTRA_BATTLE_TIME` rather than falling back
   to a default.
-- **`FullscreenTimerActivity`** — landscape full-screen mode for a
+- **`FullscreenTimerActivity`** -- landscape full-screen mode for a
   second device.
 
 Both surfaces register a `BroadcastReceiver` for
@@ -53,8 +53,9 @@ the new zone.
 
 `NtpSyncClient` and `DisciplinedClock` mirror the Python `core.sync`
 implementation. Cold start probes a regional pool keyed off
-`ZoneId.systemDefault()` (`cn` / `hk` / `jp` / `tw` / `au`); widens to
-the universal `auto` pool when fewer than 3 servers agreed. Per-address
+`ZoneId.systemDefault()` (`cn` / `hk` / `mo` / `jp` / `tw` / `my` / `au`
+/ `us`); widens to the universal `auto` pool when fewer than 3 servers
+agreed. Per-address
 NTP probe regenerates the transmit timestamp inside the
 `InetAddress.getAllByName` loop so dual-stack hosts don't get the IPv4
 fallback's `delay` inflated by the IPv6 attempt's timeout.
@@ -71,12 +72,17 @@ full build + install commands.
 - `OverlayService.kt`: overlay HUD with timezone-change receiver
 - `OverlayHudView.kt`: the rectangular HUD widget (scale-aware)
 - `OverlayScaleBus.kt`: in-process StateFlow for live overlay scale changes
+- `OverlayOffsetsBus.kt`: in-process StateFlow carrying live advanced-mode
+  offset edits to a running overlay (empty list = advanced mode off)
+- `OverlayBattleTimeBus.kt`: in-process StateFlow carrying live battle-time
+  picker edits to a running overlay (re-interprets the phase math; the
+  launch Intent stays the source of truth at start)
 - `FullscreenTimerActivity.kt`: full-screen landscape surface with
   timezone-change receiver
 - `SharedRemoteClock.kt`: single 100 Hz `nowUtcMs` `StateFlow`
 - `DisciplinedClock.kt` / `NtpSyncClient.kt`: NTP discipline mirroring Python
 - `SessionTimeline.kt`: absolute-boundary phase math, defensive parser
-- `SyncRegion.kt`: manual NTP pool override (detect/cn/hk/jp/tw/au/global)
+- `SyncRegion.kt`: manual NTP pool override (detect/cn/hk/mo/jp/tw/my/au/us/global)
 - `ConfigStore.kt`: SharedPreferences wrapper (battle time, locale, theme,
   overlay scale, sync region, warm-start offset cache)
 - `TimerTypefaces.kt`: Inter Bold loader from `assets/fonts/`

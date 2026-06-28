@@ -12,10 +12,10 @@ import UIKit
 /// iOS's AVPictureInPictureController can display it as a floating card
 /// outside the app.
 ///
-/// The controller does not own a `SessionManifest`. The caller provides
-/// a closure that returns the current timer text (from the
-/// single-source-of-truth `SharedRemoteClock`), and the controller
-/// re-renders on every tick.
+/// Simplified: the controller no longer owns a
+/// `SessionManifest`. The caller provides a closure that returns the
+/// current timer text (from the single-source-of-truth
+/// `SharedRemoteClock`), and the controller re-renders on every tick.
 ///
 /// Picture-in-Picture requires:
 ///   - `UIBackgroundModes` including `audio` in the target's Info.plist.
@@ -34,7 +34,7 @@ final class PiPTimerController: NSObject, ObservableObject {
     /// Exposed so a SwiftUI `UIViewRepresentable` can host the layer in
     /// the live view hierarchy. PiP cannot start until its backing layer
     /// is attached to a visible window — storing the layer as an orphan
-    /// property (as the previous version did) made
+    /// property made
     /// `startPictureInPicture()` a silent no-op.
     let sampleBufferDisplayLayer = AVSampleBufferDisplayLayer()
     private var pictureInPictureController: AVPictureInPictureController?
@@ -43,8 +43,90 @@ final class PiPTimerController: NSObject, ObservableObject {
     /// index 0 → bottom-leading "SS" readout, index 1 → bottom-trailing.
     /// Empty array means advanced mode is off.
     private var offsetTextProvider: () -> [String] = { [] }
+    /// User-set offset-readout size, as a fraction driving the reserved band
+    /// thickness (bottom row height / side column width). Set by ``configure``;
+    /// see ``drawCard`` for how the band is sized and filled.
+    private var offsetScale: CGFloat = PiPTimerController.defaultOffsetScale
+    /// Where the advanced-mode offset readouts sit (auto / bottom / sides).
+    private var offsetLayout: PiPOffsetLayout = .defaultValue
     private var frameRate: PiPFrameRate = .defaultValue
-    private let renderSize = CGSize(width: 420, height: 180)
+    // The PiP floating-window size is derived by the system from the render
+    // buffer's ASPECT RATIO, with a device-dependent minimum on the SHORT
+    // edge and a scale that keeps the rasterised card crisp - so both the
+    // ratio (window shape) and the absolute buffer size (text crispness)
+    // matter, and the minimum is per-device, NOT per-show-ms. The buffer
+    // size is therefore a single
+    // user-configurable value, defaulting per device idiom and overridable
+    // via the sheet's size control; the show-ms toggle only changes whether
+    // ``drawCard`` draws ``:CC`` (it recentres the shorter line in the same
+    // buffer).
+    //
+    // Per-idiom defaults are the smallest crisp sizes measured on-device
+    // (iPad Air 11" and iPhone 14 Pro). Other devices fall back to the
+    // idiom preset and can be dialled in via the manual override.
+    static let defaultPhonePipSize = CGSize(width: 260, height: 135)
+    static let defaultPadPipSize = CGSize(width: 235, height: 145)
+
+    // Independent WIDTH + HEIGHT control - the user adjusts both directly via
+    // two sliders. The range is intentionally wide so there is lots of room
+    // to tune the card's shape; the font auto-fits the width (0.12 floor in
+    // ``scaledMonoFontToFit``) so even the narrowest buffer never clips.
+    // Note on PiP behaviour: the system fits the buffer's ASPECT RATIO into
+    // its own floating-window size, so changing W or H reshapes the card (the
+    // absolute pixel size mostly drives crispness + text-fit). Direct W/H is
+    // surfaced because it is the most intuitive control.
+    static let minPipWidth: CGFloat = 10
+    static let maxPipWidth: CGFloat = 1000
+    static let minPipHeight: CGFloat = 10
+    static let maxPipHeight: CGFloat = 1000
+    static let pipSizeStep: CGFloat = 5
+
+    // Advanced-mode offset readouts size as a FRACTION of the empty band the
+    // centred timer leaves (see ``drawCard``). The slider lets the user dial
+    // the readouts from small up to "fill the band" (``maxOffsetScale``), so
+    // on a short wide card they can grow as large as the timer without
+    // overlapping it. Bounded by the band, so it is implicitly bounded by the
+    // live card size - there is no separate clamp to the pip height.
+    static let minOffsetScale: CGFloat = 0.1
+    static let maxOffsetScale: CGFloat = 1.0
+    // 0.25 reproduces the small bottom-corner readouts of the original build
+    // (which sized the offsets at a fixed ~0.32 of the timer); "Reset to
+    // recommended" restores this.
+    static let defaultOffsetScale: CGFloat = 0.25
+    static let offsetScaleStep: CGFloat = 0.05
+
+    /// Clamp + snap the offset-size fraction so a hand-edited UserDefaults
+    /// value can never push the readouts past the band or to zero.
+    static func sanitizeOffsetScale(_ value: CGFloat) -> CGFloat {
+        guard value.isFinite else { return defaultOffsetScale }
+        let clamped = min(max(value, minOffsetScale), maxOffsetScale)
+        return (clamped / offsetScaleStep).rounded() * offsetScaleStep
+    }
+
+    /// Recommended render-buffer size for the current device idiom. The
+    /// hosting sheet seeds its "Reset to recommended" action from this and
+    /// the model falls back to it whenever the user has not set an override.
+    static func defaultPipSize() -> CGSize {
+        UIDevice.current.userInterfaceIdiom == .pad ? defaultPadPipSize : defaultPhonePipSize
+    }
+
+    /// Clamp + snap a candidate buffer size to the supported range so a
+    /// hand-edited UserDefaults value or an extreme slider drag can never
+    /// produce a degenerate (or system-rejected) buffer.
+    static func sanitizePipSize(_ size: CGSize) -> CGSize {
+        func snap(_ value: CGFloat, _ lo: CGFloat, _ hi: CGFloat) -> CGFloat {
+            let clamped = min(max(value, lo), hi)
+            return (clamped / pipSizeStep).rounded() * pipSizeStep
+        }
+        return CGSize(
+            width: snap(size.width, minPipWidth, maxPipWidth),
+            height: snap(size.height, minPipHeight, maxPipHeight),
+        )
+    }
+
+    // Placeholder until ``configure`` sets the resolved size; matches the
+    // phone preset so a pre-configure ``renderFrame`` builds a sane buffer.
+    private var renderSize = PiPTimerController.defaultPhonePipSize
     private var minRenderIntervalNs: UInt64 { frameRate.intervalNs }
     private var renderTimerLeewayNs: UInt64 {
         max(500_000, min(minRenderIntervalNs / 5, 5_000_000))
@@ -78,6 +160,11 @@ final class PiPTimerController: NSObject, ObservableObject {
         let formatDescription: CMVideoFormatDescription
         let pixelWidth: Int
         let pixelHeight: Int
+        // Supersampling factor baked into ``pixelWidth``/``pixelHeight``.
+        // ``drawCard`` lays the card out in POINTS (``renderSize``); the
+        // context is scaled by this so the same layout rasterises into a
+        // higher-resolution buffer. See ``makePipeline``.
+        let pixelScale: CGFloat
         let backgroundColor: CGColor
         let textColor: CGColor
         let fontSize: CGFloat
@@ -104,19 +191,40 @@ final class PiPTimerController: NSObject, ObservableObject {
     func configure(
         cardTextProvider: @escaping () -> String,
         offsetTextProvider: @escaping () -> [String] = { [] },
+        offsetScale: CGFloat = PiPTimerController.defaultOffsetScale,
+        offsetLayout: PiPOffsetLayout = .defaultValue,
         frameRate: PiPFrameRate,
+        renderSize: CGSize,
     ) {
         textProvider = cardTextProvider
         self.offsetTextProvider = offsetTextProvider
+        self.offsetScale = Self.sanitizeOffsetScale(offsetScale)
+        self.offsetLayout = offsetLayout
         self.frameRate = frameRate
+        // A buffer-size change (the sheet's size control) invalidates the
+        // existing pipeline - whose ``CVPixelBufferPool`` + format
+        // description are sized to the OLD ``renderSize`` - so tear it down
+        // and rebuild at the new size on the next ``renderFrame``. Sanitised
+        // here too so the controller never builds a degenerate pool.
+        //
+        // A buffer-size change rebuilds the pipeline at the new size; the
+        // next ``renderFrame`` enqueues a sample buffer with the new aspect
+        // ratio, and the system resizes the floating PiP window to match IN
+    // REAL TIME, including while the card is
+    // already floating. So this
+        // applies the change unconditionally; the sheet drives it live as
+        // the user drags the size sliders.
+        let sanitized = Self.sanitizePipSize(renderSize)
+        if sanitized != self.renderSize {
+            self.renderSize = sanitized
+            pipeline = nil
+        }
         // Force a redraw on the first ``renderFrame`` after reconfigure
         // even if the formatted text happens to match the previously-
-        // drawn frame. Today this only matters when the caller swaps
+        // drawn frame. This matters when the caller swaps
         // ``cardTextProvider`` mid-session (timezone or battle-time
-        // change in ``PiPTimerSheet``); the pipeline itself is keyed
-        // to a fixed ``renderSize`` so it stays valid across configure
-        // calls. If a future caller resizes the card, invalidate
-        // ``pipeline`` here as well.
+        // change in ``PiPTimerSheet``), and after a size change that
+        // just invalidated ``pipeline`` above.
         lastDrawnText = ""
         lastDrawnOffsetsKey = ""
         lastPixelBuffer = nil
@@ -300,13 +408,53 @@ final class PiPTimerController: NSObject, ObservableObject {
         ) else {
             return nil
         }
+        // The buffer is allocated at ``pixelScale``× ``renderSize`` so the
+        // PiP system has enough source pixels to present crisp digits on
+        // Retina displays (a 1× buffer would be upscaled across a
+        // physically larger window → blurry). Scale user space back to
+        // POINTS so ``drawCard`` keeps laying out against ``renderSize``.
+        // This is a uniform POSITIVE scale, NOT the forbidden
+        // ``scaleBy(y: -1)`` flip; the IOSurface y-up alignment is intact.
+        context.scaleBy(x: pipeline.pixelScale, y: pipeline.pixelScale)
         drawCard(text: text, offsets: offsets, context: context, pipeline: pipeline)
         return pixelBuffer
     }
 
     private func makePipeline() -> RenderPipeline? {
-        let width = Int(renderSize.width)
-        let height = Int(renderSize.height)
+        // Supersample the buffer so the PiP system has enough source pixels
+        // to present crisp text. The floating window's on-screen size is
+        // derived by the system from the buffer's ASPECT RATIO (plus a
+        // device-dependent short-edge minimum), NOT its absolute pixel count
+        // - so scaling both edges by the same factor keeps the window the
+        // same size + aspect ratio while raising crispness. A 1×
+        // buffer (point resolution) on a @3x iPhone would be
+        // stretched ~135 px across a ~400 px window, blurring the digits (the
+        // "smaller pixel buffer → blurrier text" finding).
+        //
+        // The supersample is keyed on the LONG edge. The system scales the
+        // whole buffer to its floating window (preserving aspect), so giving
+        // the long edge enough pixels to cover the window's physical long edge
+        // keeps BOTH edges crisp. A large PiP window long edge is ~480pt and
+        // the densest display @3x → ~1440px, so render the long edge to
+        // ``crispLongPixels`` (generous, to kill the recurring soft-text
+        // reports on big cards) with a ``maxLongPixels`` cap to bound pool
+        // memory. A short-edge floor would leave a tall
+        // card under-resolved (small buffer stretched across a big window →
+        // soft text). The native display scale is a lower bound so a small card
+        // is never rendered below native density. ``UITraitCollection.current``
+        // (not the iOS-13-deprecated ``UIScreen.main``) reads it on the main
+        // actor; fall back to 2 if the trait reports 0 (it can off-screen).
+        let crispLongPixels: CGFloat = 1500
+        let maxLongPixels: CGFloat = 1800
+        let traitScale = UITraitCollection.current.displayScale
+        let nativeScale = max(1, traitScale > 0 ? traitScale : 2)
+        let longEdge = max(renderSize.width, renderSize.height)
+        var pixelScale = longEdge > 0 ? max(nativeScale, crispLongPixels / longEdge) : nativeScale
+        if longEdge > 0 {
+            pixelScale = min(pixelScale, maxLongPixels / longEdge)
+        }
+        let width = Int((renderSize.width * pixelScale).rounded())
+        let height = Int((renderSize.height * pixelScale).rounded())
         // ``kCVPixelBufferIOSurfacePropertiesKey`` is REQUIRED for PiP:
         // the system PiP window is rendered by a separate process and
         // can only display IOSurface-backed frames. Without it the
@@ -370,6 +518,7 @@ final class PiPTimerController: NSObject, ObservableObject {
             formatDescription: formatDescription,
             pixelWidth: width,
             pixelHeight: height,
+            pixelScale: pixelScale,
             // Pure black, not the (0.07, 0.09, 0.13) dark-blue tint
             // the rest of the dark-mode UI uses. iOS appears to apply
             // a subtle luminance floor on the floating PiP card chrome
@@ -384,140 +533,97 @@ final class PiPTimerController: NSObject, ObservableObject {
         )
     }
 
-    /// Horizontal padding (px) reserved on each side of the timer text
-    /// so the readout never sits flush against the card edge. Symmetric
-    /// vertical padding is enforced implicitly by the centering math.
-    private static let cardHorizontalPadding: CGFloat = 12
 
     private func drawCard(text: String, offsets: [String], context: CGContext, pipeline: RenderPipeline) {
-        let bounds = CGRect(x: 0, y: 0, width: renderSize.width, height: renderSize.height)
+        let cardH = renderSize.height
         context.setFillColor(pipeline.backgroundColor)
-        context.fill(bounds)
+        context.fill(CGRect(x: 0, y: 0, width: renderSize.width, height: cardH))
 
-        // Build a Core Text line. ``font(size:)`` resolves the bundled
-        // Inter Bold when registered, else the system bold face — both
-        // ship tabular digits via the ``monospacedDigit()`` modifier
-        // SwiftUI applied previously, but Core Text needs the feature
-        // requested explicitly via ``UIFont.fontDescriptor`` flags.
-        //
-        // Long-text scaling: the readout grows past the canonical
-        // ``MM:SS:CC`` (8 chars) when the user picks a battle several
-        // hours out — WAITING remaining can hit four-digit minutes
-        // ("1437:00:00", 10 chars). At a fixed 80 pt the longer string
-        // overflows the 420-wide pixel buffer and the PiP card clips
-        // leading or trailing digits. The previous SwiftUI
-        // ``minimumScaleFactor`` was lost when rendering moved to
-        // direct Core Text. Measure the line at the base font, then
-        // recreate the font at a scaled size if it doesn't fit the
-        // available width (renderSize.width minus symmetric padding).
-        let availableWidth = renderSize.width - 2 * Self.cardHorizontalPadding
-        let baseFont = FontLoader.uiKitTimerFont(size: pipeline.fontSize, weight: .bold)
-        // Measure and draw with the SAME monospaced-digit variant. Going
-        // through the proportional base font for either step would let
-        // measurement and drawing disagree on glyph advances for the
-        // system fallback face (Inter Bold's ``tnum`` is identical
-        // mono/proportional, but the system bold is not).
-        let monoFont = scaledMonoFontToFit(text: text, baseFont: baseFont, availableWidth: availableWidth)
-        let attributes: [NSAttributedString.Key: Any] = [
-            .font: monoFont,
-            .foregroundColor: UIColor(cgColor: pipeline.textColor),
-        ]
-        let attr = NSAttributedString(string: text, attributes: attributes)
-        let line = CTLineCreateWithAttributedString(attr)
-        let lineBounds = CTLineGetBoundsWithOptions(line, .useOpticalBounds)
-        // Centred horizontally and vertically. Core Text draws from
-        // the baseline so add half the cap-height on top of the
-        // vertical centre to seat the glyphs visually.
-        let x = (renderSize.width - lineBounds.width) / 2 - lineBounds.origin.x
-        let y = (renderSize.height - lineBounds.height) / 2 - lineBounds.origin.y
-        context.textPosition = CGPoint(x: x, y: y)
-        CTLineDraw(line, context)
+        // The full geometry (reserved offset band, timer placement + size, each
+        // offset's font + centre) is computed by ``PiPCardLayout`` so this
+        // renderer and the sheet's SwiftUI preview consume IDENTICAL numbers and
+        // can never drift. ``PiPCardLayout`` works in TOP-LEFT points; convert
+        // each element's centre to CG y-up here and seat the optical bounds.
+        let layout = PiPCardLayout.compute(
+            cardSize: renderSize,
+            timerText: text,
+            offsetTexts: offsets,
+            offsetScale: offsetScale,
+            offsetLayout: offsetLayout,
+        )
 
-        // Advanced-mode offset readouts. Drawn AFTER the main line so
-        // they sit visually on top of any background-only pixels in the
-        // bottom corners. Font size is ~28 pt against the 80 pt main —
-        // small enough not to compete, large enough to read in the
-        // floating PiP card. Same monospaced-digit variant so
-        // measurement matches drawing across the system fallback face.
-        //
-        // Each corner string is run through ``scaledMonoFontToFit`` with
-        // its own width budget so a longer-than-expected offset string
-        // (today always two-character "SS", but defensively checked)
-        // never clips the buffer or runs into the centred main line.
-        // The width budget is half of the available width minus a
-        // ``2 × cornerInset`` gap that keeps the two corner readouts
-        // visually separated from each other and from the card edges.
-        guard !offsets.isEmpty else { return }
-        let offsetFontSize = pipeline.fontSize * 0.32
-        let offsetBaseFont = FontLoader.uiKitTimerFont(size: offsetFontSize, weight: .bold)
-        let offsetColor = UIColor(red: 0.61, green: 0.69, blue: 0.83, alpha: 1.0)
-        let cornerInset: CGFloat = 8
-        let baselineY: CGFloat = 4
-        let offsetWidthBudget = max(0, (renderSize.width - 4 * cornerInset) / 2)
-        if let firstText = offsets.first {
-            let firstFont = scaledMonoFontToFit(
-                text: firstText,
-                baseFont: offsetBaseFont,
-                availableWidth: offsetWidthBudget,
-            )
-            let attr = NSAttributedString(string: firstText, attributes: [
-                .font: firstFont,
-                .foregroundColor: offsetColor,
+        func draw(_ element: PiPCardLayout.Element, color: CGColor) {
+            let attr = NSAttributedString(string: element.text, attributes: [
+                .font: element.font,
+                .foregroundColor: UIColor(cgColor: color),
             ])
             let line = CTLineCreateWithAttributedString(attr)
-            let lineBounds = CTLineGetBoundsWithOptions(line, .useOpticalBounds)
-            // Bottom-left: x at left edge + inset; y at baseline so
-            // glyph descenders clear the bottom edge by ``baselineY``.
-            let x = cornerInset - lineBounds.origin.x
-            let y = baselineY - lineBounds.origin.y
+            let b = CTLineGetBoundsWithOptions(line, .useOpticalBounds)
+            let cgCenterY = cardH - element.center.y
+            let x = element.center.x - b.width / 2 - b.origin.x
+            let y = cgCenterY - b.height / 2 - b.origin.y
             context.textPosition = CGPoint(x: x, y: y)
             CTLineDraw(line, context)
         }
-        if offsets.count >= 2 {
-            let secondText = offsets[1]
-            let secondFont = scaledMonoFontToFit(
-                text: secondText,
-                baseFont: offsetBaseFont,
-                availableWidth: offsetWidthBudget,
-            )
-            let attr = NSAttributedString(string: secondText, attributes: [
-                .font: secondFont,
-                .foregroundColor: offsetColor,
-            ])
-            let line = CTLineCreateWithAttributedString(attr)
-            let lineBounds = CTLineGetBoundsWithOptions(line, .useOpticalBounds)
-            // Bottom-right: x at right edge minus inset minus width.
-            let x = renderSize.width - cornerInset - lineBounds.width - lineBounds.origin.x
-            let y = baselineY - lineBounds.origin.y
-            context.textPosition = CGPoint(x: x, y: y)
-            CTLineDraw(line, context)
+
+        draw(layout.timer, color: pipeline.textColor)
+        for offset in layout.offsets {
+            draw(offset, color: PiPCardLayout.offsetReadoutCGColor)
         }
     }
 
-    /// Measure ``text`` at the monospaced-digit variant of ``baseFont``
-    /// and return either that variant (if it already fits) or a
-    /// downscaled monospaced variant whose rendered width matches
-    /// ``availableWidth``. A 0.5 floor caps the shrink so the readout
-    /// stays legible even in pathological long strings.
+    /// Measure ``text`` at the monospaced-digit variant of ``baseFont`` and
+    /// return a monospaced variant scaled to fit BOTH ``availableWidth`` and
+    /// ``availableHeight``. With ``allowGrow`` false the font only shrinks
+    /// (never past ``baseFont``'s size); with ``allowGrow`` true it also scales
+    /// UP to saturate a roomy budget - used by the main timer (and the
+    /// auto-growing offset readouts) so the digits fill a large card. The
+    /// system scales the buffer onto the floating window preserving aspect, so
+    /// filling the buffer fills the window.
     ///
-    /// Both the measurement and the returned font carry the ``tnum``
-    /// feature so the caller never has a measure/draw font mismatch.
-    private func scaledMonoFontToFit(text: String, baseFont: UIFont, availableWidth: CGFloat) -> UIFont {
+    /// Height-fitting matters because the width range is wide AND the height
+    /// range goes down to ``minPipHeight``: a 1000×30 card has acres of width
+    /// but only 30 pt of height, so without the height clamp an 80 pt readout
+    /// is clipped top/bottom. The caller passes ~99% of the card height so the
+    /// digits fill the card with a hairline margin.
+    ///
+    /// The 0.12 floor keeps the worst-case 10-char WAITING readout
+    /// ("1437:00:00") readable at the narrowest allowed width; it only floors
+    /// the WIDTH ratio (a tiny height is allowed to shrink the glyphs all the
+    /// way down so they never clip vertically). Both the measurement and the
+    /// returned font carry the ``tnum`` feature so the caller never has a
+    /// measure/draw font mismatch.
+    static func scaledMonoFontToFit(
+        text: String,
+        baseFont: UIFont,
+        availableWidth: CGFloat,
+        availableHeight: CGFloat = .greatestFiniteMagnitude,
+        allowGrow: Bool = false,
+    ) -> UIFont {
         let baseMono = monospacedDigitVariant(of: baseFont)
         guard availableWidth > 0 else { return baseMono }
         let measureAttr = NSAttributedString(string: text, attributes: [.font: baseMono])
         let measureLine = CTLineCreateWithAttributedString(measureAttr)
-        let measuredWidth = CTLineGetBoundsWithOptions(measureLine, .useOpticalBounds).width
-        guard measuredWidth > availableWidth else { return baseMono }
-        let minScale: CGFloat = 0.5
-        let scale = max(minScale, availableWidth / measuredWidth)
-        let scaledSize = max(baseFont.pointSize * scale, baseFont.pointSize * minScale)
+        let measured = CTLineGetBoundsWithOptions(measureLine, .useOpticalBounds)
+        let minScale: CGFloat = 0.12
+        // Width ratio is floored (keep digits legible); height ratio is not
+        // (a short card must shrink past the floor rather than clip).
+        let widthScale = measured.width > 0 ? max(minScale, availableWidth / measured.width) : 1
+        let heightScale = (availableHeight > 0 && measured.height > 0) ? availableHeight / measured.height : 1
+        var fitScale = min(widthScale, heightScale)
+        // ``allowGrow`` lets the MAIN readout scale UP to fill a big card
+        // (the buffer fills the window 1:1, so filling the buffer fills the
+        // floating card). Offsets pass ``false`` so they never exceed their
+        // ``offsetScale``-derived target - they only shrink to fit a corner.
+        if !allowGrow { fitScale = min(fitScale, 1) }
+        guard abs(fitScale - 1) > 0.001 else { return baseMono }
+        let scaledSize = baseFont.pointSize * fitScale
         // ``UIFont.withSize`` strips descriptor attributes, so re-apply
         // ``tnum`` after sizing.
         return monospacedDigitVariant(of: baseFont.withSize(scaledSize))
     }
 
-    private func monospacedDigitVariant(of font: UIFont) -> UIFont {
+    private static func monospacedDigitVariant(of font: UIFont) -> UIFont {
         // Request the OpenType ``tnum`` feature via the descriptor so
         // every numeral renders at the same advance width — same
         // behaviour SwiftUI's ``.monospacedDigit()`` modifier produces.
@@ -572,8 +678,8 @@ extension PiPTimerController: AVPictureInPictureControllerDelegate, AVPictureInP
             self.isActive = false
             // Stop driving the layer the moment PiP exits — the user
             // has either dismissed PiP or the sheet is going away.
-            // Without cancelling here the timer would keep ticking,
-            // blocking main-thread work until ``deinit`` ran.
+            // Without cancelling here the timer would keep ticking, blocking
+            // main-thread work until ``deinit`` ran.
             self.renderTimer?.cancel()
             self.renderTimer = nil
         }
@@ -613,7 +719,8 @@ extension PiPTimerController: AVPictureInPictureControllerDelegate, AVPictureInP
 /// SwiftUI host for the `AVSampleBufferDisplayLayer` owned by
 /// `PiPTimerController`. The layer MUST live inside a visible view
 /// hierarchy before `AVPictureInPictureController.startPictureInPicture()`
-/// will succeed; an orphan layer causes PiP to silently refuse to start.
+/// will succeed; previously the layer was an orphan so PiP silently
+/// refused to start.
 struct SampleBufferLayerView: UIViewRepresentable {
     let layer: AVSampleBufferDisplayLayer
 

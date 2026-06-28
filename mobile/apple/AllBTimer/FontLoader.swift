@@ -1,7 +1,9 @@
 import CoreText
 import Foundation
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#endif
 
 /// Registers the bundled Inter Bold font so SwiftUI and UIKit can resolve
 /// it by family name ("Inter"). If the bundle does not contain
@@ -62,6 +64,7 @@ enum FontLoader {
         return .system(size: size, weight: weight)
     }
 
+    #if canImport(UIKit)
     /// UIKit-flavoured timer font for code paths that draw via Core
     /// Text directly (e.g. the PiP render pipeline, which cannot use
     /// SwiftUI's ``Font`` type because it draws into a CVPixelBuffer
@@ -75,6 +78,10 @@ enum FontLoader {
     /// older Inter 3.x builds used ``"Inter Bold"`` (with a space).
     /// Try both, then fall back to the family-only form on the slim
     /// chance an even older Inter shipped a different convention.
+    ///
+    /// UIKit-only: the macOS overlay draws its timer through SwiftUI's
+    /// ``Font`` (``timerFont(size:)``) so it never needs the Core Text
+    /// glyph-table path the iOS PiP pipeline relies on.
     static func uiKitTimerFont(size: CGFloat, weight: UIFont.Weight = .bold) -> UIFont {
         registerBundledFonts()
         if bundledFontIsAvailable {
@@ -86,4 +93,5 @@ enum FontLoader {
         }
         return UIFont.systemFont(ofSize: size, weight: weight)
     }
+    #endif
 }

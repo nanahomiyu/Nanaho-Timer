@@ -130,6 +130,15 @@ class SyncService:
         self._manual_sync_gate = threading.Lock()
         self._last_offset_cache_save_mono = 0.0
         self._thread: threading.Thread | None = None
+        # Wakeable sleep gate for the steady-state ladder. The loop blocks
+        # on this Event between rounds instead of busy-polling a flag every
+        # 0.1 s: it stays fully descheduled for the whole 15/30/60 s sleep
+        # (no needless wakeups, so the CPU can reach deeper idle and the
+        # cellular radio its tail-idle state), yet ``stop()`` can break the
+        # wait the instant a quit arrives. The sleep *durations* are the
+        # cross-platform contract (steady_state_sleep_seconds); only the
+        # wait mechanism changes here.
+        self._wake = threading.Event()
 
     def start(self) -> None:
         self._thread = threading.Thread(target=self._sync_loop, daemon=True)
@@ -137,6 +146,7 @@ class SyncService:
 
     def stop(self) -> None:
         self.running = False
+        self._wake.set()
 
     def set_provider_families(self, *, cold_start: str, steady_widen: str) -> None:
         """Update the pools used by the background loop after a region change.
@@ -308,10 +318,10 @@ class SyncService:
             self._emit(estimate, "auto")
             first = False
             sleep_seconds = steady_state_sleep_seconds(estimate.state, estimate.uncertainty_ms)
-            for _ in range(int(sleep_seconds * 10)):
-                if not self.running:
-                    return
-                time.sleep(0.1)
+            # Block until the ladder interval elapses or stop() fires. A
+            # returned-True means we were woken to quit; bail immediately.
+            if self._wake.wait(sleep_seconds):
+                return
 
     def _run_sync_round(
         self, *, provider_family: str, rounds: int, burst_size: int,

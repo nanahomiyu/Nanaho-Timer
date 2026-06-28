@@ -43,8 +43,8 @@ struct SyncStatus: Equatable, Sendable {
     // presentation / scheduler bounds aligned with the canonical values
     // wired up by SharedRemoteClock (120 Hz → 4.17 ms presentation,
     // 0.6 ms scheduler). UNSYNCED branches in the UI don't read these
-    // numbers, but 8.3 / 1.5 values here would drift from the
-    // cross-platform contract documented in docs/sync-architecture.md §5a.
+    // numbers, but leaving the old 8.3 / 1.5 values here drifts from
+    // the cross-platform contract documented in docs/sync-architecture.md §5a.
     static let unsynced = SyncStatus(
         state: "UNSYNCED",
         networkBoundMs: 999,
@@ -110,12 +110,20 @@ struct SessionTimeline: Sendable {
 
     /// Centisecond-snapped `MM:SS:CC` readout matching Python's
     /// `format_timer_centiseconds` and Kotlin's `formatRemaining`.
-    func formatRemaining(nowUtcMs: Int64) -> String {
+    func formatRemaining(nowUtcMs: Int64, showCentiseconds: Bool = true) -> String {
         let remainingMs = max(snapshot(nowUtcMs: nowUtcMs).remainingMs, 0)
         let totalCentiseconds = (remainingMs + 5) / 10
         let minutes = totalCentiseconds / 6_000
         let seconds = (totalCentiseconds % 6_000) / 100
         let centiseconds = totalCentiseconds % 100
+        // ``showCentiseconds=false`` (the "show ms" toggle off) drops the
+        // ``:CC`` field for a compact MM:SS readout; the PiP card and the
+        // fullscreen view both centre the line, so the shorter string
+        // recentres automatically. Same MM:SS the full readout shows.
+        // Cross-platform contract - Python / Kotlin mirror.
+        if !showCentiseconds {
+            return String(format: "%02d:%02d", minutes, seconds)
+        }
         return String(format: "%02d:%02d:%02d", minutes, seconds, centiseconds)
     }
 
@@ -147,6 +155,27 @@ struct SessionTimeline: Sendable {
             if out.count >= maxOffsets { break }
         }
         return out
+    }
+
+    /// Manual-calibration bounds. A signed millisecond nudge applied to
+    /// the *displayed* time (default 0 = render the disciplined clock
+    /// unchanged). Mirrors Python `CALIBRATION_MS_LIMIT` /
+    /// `CALIBRATION_STEP_MS` and Kotlin `CALIBRATION_MS_LIMIT_MS` /
+    /// `CALIBRATION_STEP_MS`.
+    static let calibrationMsLimit: Int64 = 1_000
+    static let calibrationStepMs: Int64 = 5
+
+    /// Snap a raw calibration value to the 5 ms step and clamp to ±1 s.
+    /// `nil` / out-of-range input degrades to 0 so a corrupt UserDefaults
+    /// value can never strand the timer on a nonsensical offset. Round
+    /// half away from zero, symmetric about zero — identical to the
+    /// Python and Kotlin mirrors (`sanitize_calibration_ms`).
+    static func sanitizeCalibrationMs(_ value: Int64?) -> Int64 {
+        guard let ms = value else { return 0 }
+        let step = calibrationStepMs
+        let magnitude = ((abs(ms) + step / 2) / step) * step
+        let snapped = ms >= 0 ? magnitude : -magnitude
+        return min(max(snapped, -calibrationMsLimit), calibrationMsLimit)
     }
 
     private func resolveBattleStartUtcMs(nowUtcMs: Int64) -> Int64 {

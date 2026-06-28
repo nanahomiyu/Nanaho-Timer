@@ -25,8 +25,8 @@ android {
         applicationId = "com.allbtimer.overlay"
         minSdk = 26
         targetSdk = 36
-versionCode = 4
-versionName = "1.0.0"
+versionCode = 6
+versionName = "1.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

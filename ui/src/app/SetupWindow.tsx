@@ -1,9 +1,9 @@
 /**
- * Setup window — feature parity with the Windows WebView2 shell
- * (`webui/app.py`): battle-time picker, sync-quality chip + body text,
- * timezone / synced clock tiles, timer-size segmented control,
- * advanced-mode offsets with live preview, theme cycle + language
- * picker (top-right), start / re-sync / order-tracker actions.
+ * Setup window — the Windows control surface: battle-time picker,
+ * sync-quality chip + body text, timezone / synced clock tiles, timer-size
+ * segmented control, advanced-mode offsets with live preview, theme cycle +
+ * language picker (top-right), start/stop + re-sync + order-tracker actions.
+ * Stays visible alongside the floating overlay so edits stream to it live.
  */
 
 import { useEffect, useRef, useState } from "react";
@@ -19,8 +19,11 @@ import {
 } from "../lib/i18n";
 import { nextTheme, themeGlyph } from "../lib/theme";
 import {
+  CALIBRATION_MS_LIMIT,
+  CALIBRATION_STEP_MS,
   MAX_OFFSETS,
   OFFSET_MS_LIMIT,
+  OVERLAY_FPS_PRESETS,
   classifyPhase,
   formatOffsetSeconds,
   snapUtcMsToCentisecond,
@@ -68,7 +71,17 @@ function syncChip(
 
 /** Selectable region overrides, in display order. "detect" is rendered
  *  separately as "Auto (detected)" so it stays first and dynamic. */
-const REGION_OPTIONS: SyncRegion[] = ["hk", "cn", "tw", "jp", "au", "global"];
+const REGION_OPTIONS: SyncRegion[] = [
+  "hk",
+  "mo",
+  "cn",
+  "tw",
+  "jp",
+  "my",
+  "au",
+  "us",
+  "global",
+];
 
 /** Human label for a pool-family key. Unknown / non-regional ("auto")
  *  folds into "Global / Other". */
@@ -76,14 +89,20 @@ function regionName(t: Translate, key: string): string {
   switch (key) {
     case "hk":
       return t("region_hk");
+    case "mo":
+      return t("region_mo");
     case "cn":
       return t("region_cn");
     case "tw":
       return t("region_tw");
     case "jp":
       return t("region_jp");
+    case "my":
+      return t("region_my");
     case "au":
       return t("region_au");
+    case "us":
+      return t("region_us");
     default:
       return t("region_global");
   }
@@ -159,12 +178,22 @@ function OffsetFieldPreview({
   useEffect(() => {
     if (offset === null || !boundaries) return;
     let raf = 0;
+    // The "SS" readout changes once a second, but rAF fires at the display
+    // refresh (60-144 Hz). Guard the write so we only touch the DOM text node
+    // on a real change instead of re-assigning the identical string every
+    // frame - same change-guard discipline the live overlay uses
+    // (OverlayWindow.tsx) and the Android setup preview's flow throttle.
+    let lastText = "";
     const tick = () => {
       const now = utcNowMs();
       if (now !== null && ref.current) {
         const snapped = snapUtcMsToCentisecond(now);
         const { remainingMs } = classifyPhase(snapped, boundaries);
-        ref.current.textContent = formatOffsetSeconds(remainingMs, offset);
+        const text = formatOffsetSeconds(remainingMs, offset);
+        if (text !== lastText) {
+          ref.current.textContent = text;
+          lastText = text;
+        }
       }
       raf = requestAnimationFrame(tick);
     };
@@ -186,7 +215,7 @@ function OffsetFieldPreview({
 
 export function SetupWindow() {
   const core = useAppCore();
-  const { settings, sync, boundaries, t, locale } = core;
+  const { settings, sync, boundaries, overlayActive, t, locale } = core;
 
   const [picker, setPicker] = useState({
     hour: "08",
@@ -198,6 +227,11 @@ export function SetupWindow() {
   const [resyncInFlight, setResyncInFlight] = useState(false);
   const [sawSync, setSawSync] = useState(false);
   const [fontBundled, setFontBundled] = useState(true);
+  // Manual calibration: collapsed by default; `calibDrag` holds the live
+  // value while the slider is held (settings pushes are ignored mid-drag).
+  const [calibOpen, setCalibOpen] = useState(false);
+  const [calibDrag, setCalibDrag] = useState<number | null>(null);
+  const calibDragging = useRef(false);
   const hydrated = useRef(false);
 
   // Hydrate local edit state from settings exactly once (later pushes
@@ -220,11 +254,31 @@ export function SetupWindow() {
       setResyncInFlight(false);
   }, [sync]);
 
+  // Footer "font" line. `document.fonts.check` returns false for a face
+  // that is merely declared-but-not-yet-loaded, so checking on mount (before
+  // any timer-digits glyph has triggered the bundled Inter load) reported
+  // "system fallback" even though the timer surface renders Inter fine.
+  // Force the load first, then report its real outcome (rejects -> fallback).
   useEffect(() => {
-    void document.fonts.ready.then(() => {
-      setFontBundled(document.fonts.check('700 16px "Inter"'));
-    });
+    let cancelled = false;
+    document.fonts.load('700 16px "Inter"').then(
+      (faces) => {
+        if (!cancelled) setFontBundled(faces.length > 0);
+      },
+      () => {
+        if (!cancelled) setFontBundled(false);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
   }, []);
+
+  // Once a settings push lands (and we're not mid-drag), let the pushed
+  // value become authoritative again — mirrors ScaleSlider's drag model.
+  useEffect(() => {
+    if (!calibDragging.current) setCalibDrag(null);
+  }, [settings?.calibration_ms]);
 
   if (!settings) {
     return (
@@ -268,6 +322,26 @@ export function SetupWindow() {
     const parsed = parseOffsets(texts);
     setOffsetError(parsed === null);
     if (parsed !== null) void api().then((b) => b.set_offsets(parsed));
+  };
+
+  const calibValue = calibDrag ?? settings.calibration_ms;
+  const previewCalib = (v: number) => {
+    calibDragging.current = true;
+    setCalibDrag(v);
+    void api().then((b) => b.set_calibration(v, false));
+  };
+  const commitCalib = () => {
+    calibDragging.current = false;
+    if (calibDrag !== null) {
+      const v = calibDrag;
+      void api().then((b) => b.set_calibration(v, true));
+    }
+    setCalibDrag(null);
+  };
+  const resetCalib = () => {
+    calibDragging.current = false;
+    setCalibDrag(null);
+    void api().then((b) => b.set_calibration(0, true));
   };
 
   const chip = syncChip(t, sync);
@@ -507,6 +581,69 @@ export function SetupWindow() {
               void api().then((b) => b.set_overlay_scale(v, true))
             }
           />
+          {/* overlay render-rate cap — Smooth (0) by default; a preset
+              throttles the overlay redraw to save power. */}
+          <div
+            style={{
+              marginTop: 10,
+              paddingTop: 10,
+              borderTop: "1px solid var(--border)",
+              display: "flex",
+              alignItems: "center",
+              gap: 12,
+            }}
+            title={t("frame_rate_hint")}
+          >
+            <span className="caption" style={{ flex: 1, minWidth: 0 }}>
+              {t("frame_rate_label")}
+            </span>
+            <select
+              className="select"
+              style={{ width: 140, flexShrink: 0 }}
+              value={settings.overlay_fps}
+              aria-label={t("frame_rate_label")}
+              title={t("frame_rate_hint")}
+              onChange={(e) => {
+                // Read synchronously — React restores a controlled <select>
+                // to its prop value before the api() promise resolves.
+                const value = Number(e.target.value);
+                void api().then((b) => b.set_overlay_fps(value));
+              }}
+            >
+              <option value={0}>{t("frame_rate_smooth")}</option>
+              {OVERLAY_FPS_PRESETS.map((fps) => (
+                <option key={fps} value={fps}>
+                  {t("frame_rate_value", String(fps))}
+                </option>
+              ))}
+            </select>
+          </div>
+          {/* show-ms toggle — off renders MM:SS and the overlay box narrows
+              to hug it (Python picks the no-ms base width). */}
+          <div
+            style={{
+              marginTop: 10,
+              paddingTop: 10,
+              borderTop: "1px solid var(--border)",
+              display: "flex",
+              alignItems: "center",
+              gap: 12,
+            }}
+            title={t("show_ms_hint")}
+          >
+            <span className="caption" style={{ flex: 1, minWidth: 0 }}>
+              {t("show_ms_label")}
+            </span>
+            <button
+              className="switch"
+              role="switch"
+              aria-checked={settings.show_ms}
+              aria-label={t("show_ms_label")}
+              onClick={() =>
+                void api().then((b) => b.set_show_ms(!settings.show_ms))
+              }
+            />
+          </div>
         </section>
 
         {/* advanced mode */}
@@ -615,13 +752,23 @@ export function SetupWindow() {
 
         {/* actions */}
         <div style={{ display: "flex", gap: 10, marginTop: 10 }}>
+          {/* The overlay and setup screen coexist: while the overlay is
+              live the setup stays open for editing, so the primary button
+              toggles to "stop" (start is gated on a ready sync; stop is
+              always available). */}
           <button
             className="btn btn-primary"
             style={{ flex: 1 }}
-            disabled={!startEnabled}
-            onClick={() => void api().then((b) => b.start_overlay())}
+            disabled={!overlayActive && !startEnabled}
+            onClick={() =>
+              void api().then((b) =>
+                overlayActive ? b.stop_overlay() : b.start_overlay(),
+              )
+            }
           >
-            {t("start_floating_timer")}
+            {overlayActive
+              ? t("stop_floating_timer")
+              : t("start_floating_timer")}
           </button>
           <button
             className="btn btn-ghost"
@@ -642,6 +789,100 @@ export function SetupWindow() {
         >
           {t("order_tracker_open")}
         </button>
+
+        {/* manual calibration — collapsed by default, lives at the bottom;
+            nudges the displayed time, never the box geometry */}
+        <section className="card" style={{ marginTop: 8, padding: "6px 16px" }}>
+          <button
+            className="btn"
+            style={{
+              width: "100%",
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              height: "auto",
+              padding: "6px 0",
+              background: "none",
+              justifyContent: "flex-start",
+            }}
+            aria-expanded={calibOpen}
+            onClick={() => setCalibOpen((v) => !v)}
+          >
+            <span
+              aria-hidden
+              style={{
+                fontSize: 11,
+                color: "var(--text-faint)",
+                transform: calibOpen ? "rotate(90deg)" : "none",
+                transition: "transform 120ms",
+              }}
+            >
+              ▶
+            </span>
+            <span
+              style={{
+                flex: 1,
+                textAlign: "left",
+                fontSize: 14,
+                fontWeight: 700,
+              }}
+            >
+              {t("calibration_label")}
+            </span>
+            <span
+              className="timer-digits"
+              style={{ fontSize: 13, color: "var(--text-faint)" }}
+            >
+              {calibValue > 0 ? "+" : ""}
+              {calibValue} {t("calibration_unit")}
+            </span>
+          </button>
+          {calibOpen && (
+            <div style={{ marginTop: 6, marginBottom: 4 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                <input
+                  type="range"
+                  style={{ flex: 1 }}
+                  min={-CALIBRATION_MS_LIMIT}
+                  max={CALIBRATION_MS_LIMIT}
+                  step={CALIBRATION_STEP_MS}
+                  value={calibValue}
+                  aria-label={t("calibration_label")}
+                  onChange={(e) => previewCalib(Number(e.target.value))}
+                  onPointerUp={commitCalib}
+                  onKeyUp={commitCalib}
+                  onBlur={commitCalib}
+                />
+                <button
+                  className="btn btn-ghost"
+                  style={{ height: 32, minWidth: 92, fontSize: 12 }}
+                  disabled={calibValue === 0}
+                  onClick={resetCalib}
+                >
+                  {t("calibration_reset")}
+                </button>
+              </div>
+              <p
+                style={{
+                  margin: "6px 0 0",
+                  fontSize: 12,
+                  color: "var(--text-muted)",
+                }}
+              >
+                {t("calibration_hint")}
+              </p>
+              <p
+                style={{
+                  margin: "6px 0 0",
+                  fontSize: 12,
+                  color: "var(--text-muted)",
+                }}
+              >
+                {t("calibration_sync_hint")}
+              </p>
+            </div>
+          )}
+        </section>
 
         {/* footer */}
         <p

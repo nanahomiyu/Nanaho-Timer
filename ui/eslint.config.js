@@ -48,6 +48,13 @@ export default tseslint.config(
       // sprinkling per-line eslint-disable comments across working code.
       "react-hooks/refs": "off",
       "react-hooks/set-state-in-effect": "off",
+      // Honour the `_`-prefix convention for intentionally-unused bindings
+      // (e.g. `isParkedSetupWindow`'s params, kept to preserve the shared
+      // gate's signature even though nothing parks now - see visibility.ts).
+      "@typescript-eslint/no-unused-vars": [
+        "error",
+        { argsIgnorePattern: "^_", varsIgnorePattern: "^_" },
+      ],
     },
   },
 );

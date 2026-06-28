@@ -40,6 +40,17 @@
     <string name="offset_two_label">偏移 2 (毫秒)</string>
     <string name="offset_placeholder">例如 8000</string>
     <string name="offset_invalid">偏移必须是介于 -3,600,000 与 3,600,000 之间的整数毫秒。</string>
+    <string name="calibration_label">手动校准</string>
+    <string name="calibration_value">%1$s 毫秒</string>
+    <string name="calibration_hint">以毫秒微调显示时间以匹配你的设备。默认情况下无需更改。</string>
+    <string name="calibration_sync_hint">提示：若你的动作总是比队友慢，可稍微调高此数值；若总是比队友快，可稍微调低。</string>
+    <string name="calibration_reset">重置为 0</string>
+    <string name="frame_rate_label">画面刷新率</string>
+    <string name="frame_rate_hint">限制悬浮计时器的重绘频率。“流畅”会跟随屏幕；较低的刷新率可节省电量。</string>
+    <string name="frame_rate_smooth">流畅</string>
+    <string name="frame_rate_value">%1$d fps</string>
+    <string name="show_ms_label">显示毫秒</string>
+    <string name="show_ms_hint">显示百分秒字段（MM:SS:CC）。关闭后改为精简的 MM:SS 显示。</string>
     <string name="region_label">同步区域</string>
     <string name="region_hint">区域用于选择最近的时间服务器。仅在自动检测错误时才需更改。</string>
     <string name="region_auto">自动</string>
@@ -49,6 +60,9 @@
     <string name="region_tw">台湾</string>
     <string name="region_jp">日本</string>
     <string name="region_au">澳大利亚</string>
+    <string name="region_mo">澳门</string>
+    <string name="region_my">马来西亚</string>
+    <string name="region_us">美国</string>
     <string name="region_global">全球/其他</string>
     <string name="overlay_scale_label">计时器尺寸</string>
     <string name="overlay_scale_value">%1$d%%</string>

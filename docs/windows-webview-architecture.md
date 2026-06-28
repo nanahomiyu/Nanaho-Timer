@@ -47,9 +47,9 @@ never owns clock state beyond one anchor:
    pushed on battle-time change and tz change; JS re-pulls when its
    extrapolated now passes `battleEndUtcMs`.
 
-Measured against `clock.authoritative_utc_ns()`: overlay readout agrees
-within 0–2 cs (sampling jitter included), comfortably inside the 4.17 ms
-presentation bound.
+Time authority is measured against `clock.authoritative_utc_ns()`: overlay
+readout agrees within 0–2 cs (sampling jitter included), comfortably
+inside the 4.17 ms presentation bound.
 `performance.now()` and `time.monotonic()` are both QPC-backed on
 Windows, so inter-anchor drift is negligible — the 1 Hz re-anchor
 tracks the disciplined clock's slew, not QPC.
@@ -57,8 +57,8 @@ tracks the disciplined clock's slew, not QPC.
 ## Formatting contract
 
 `ui/src/lib/timer.ts` ports `format_timer_centiseconds`,
-`format_offset_seconds`, `format_seconds_clock`. The Python
-reference implementation in `src/allb_timer/core/simple_timer.py` is
+`format_offset_seconds`, `format_seconds_clock`.
+The Python reference implementation in `src/allb_timer/core/simple_timer.py` is
 the single source of truth; `core/orders.py` adds
 `format_seconds_clock`. Any contract change goes Python
 (+Kotlin+Swift) first, then mirror in `timer.ts`.
@@ -90,6 +90,20 @@ locale (proper nouns); only chrome is localised.
   runs once at startup and clears on first ready, so steady-state cost is
   unchanged (overlay-active Python CPU stays 0.00 %, ≤2 cs clock
   agreement).
+- **The setup window is revealed only once `#root` has children**
+  (`_reveal_setup_when_ready`, the Electron `ready-to-show` pattern that
+  kills the WebView2 first-paint white flash). The reveal latency the user
+  perceives as "launch time" is bounded below by the first ready-check, so
+  the poll runs on a **front-loaded** cadence: `reveal_poll_delays_ms()`
+  returns an explicit `[30]*6 + [60]*5 + [200]*38` schedule (~8 s total),
+  checking fast at first (first check at 30 ms, not a flat 200 ms)
+  then backing off to the same stuck-start safety budget. The whole poll
+  runs on **ONE** daemon thread (a `time.sleep` loop), NOT a fresh
+  `threading.Timer` — and thus a new OS thread — re-armed every tick. If
+  the page never renders in the budget it reveals anyway and reloads once,
+  so the app can never be left invisible. Keep the schedule pure (the
+  function returns a plain list so the cadence is unit-tested: front-loaded,
+  monotonic non-decreasing, ~8 s, bounded poll count).
 - **`webview.screens` / `GetSystemMetrics` / `GetCursorPos` return
   PHYSICAL pixels, but `create_window` x/y/width/height are LOGICAL.**
   Mixing them placed the overlay half off-screen at 200 % DPI. Use
@@ -103,7 +117,7 @@ locale (proper nouns); only chrome is localised.
   (`resize()` is exact); the menu window does the same. Without both,
   the compact overlay is silently clamped/shrunk.
 - **Overlay sizing is one scale axis.** `AppSettings.overlay_scale`
-  (50–300 %, `_sanitize_overlay_scale`, an existing `overlay_size` maps
+  (50–300 %, `_sanitize_overlay_scale`, legacy `overlay_size` maps
   Small→100 / Medium→125 / Large→155 on first load) drives BOTH the
   Python window box (`OVERLAY_BASE_*` × scale, `+18` base px when the
   advanced-mode offsets row is visible) and the frontend font sizes —
@@ -111,11 +125,30 @@ locale (proper nouns); only chrome is localised.
   supports live drag: `commit=False` resizes without a JSON write; the
   slider commits on release. The slider (`ScaleSlider.tsx`) soft-snaps
   within ±6 % of presets.
+- **Overlay frame-rate cap re-keys the render loop.**
+  `AppSettings.overlay_fps` (`0` = smooth default, presets
+  `10/15/30/60/120` via `sanitize_overlay_fps`, bridge `set_overlay_fps`
+  → `apply_overlay_fps`) is a pure redraw throttle — no window resize, no
+  clock re-anchor. `OverlayWindow.tsx` keys its loop on the value: smooth
+  drives `requestAnimationFrame` at the display refresh, a preset switches
+  to a self-scheduled `setTimeout(1000/fps)` so a capped overlay genuinely
+  sleeps the CPU between frames instead of waking 60×/s to skip the work.
+- **Show-ms toggle re-sizes the overlay box.** `AppSettings.show_ms`
+  (default `True`, bridge `set_show_ms` → `apply_show_ms`) drops the
+  `:CC` field when off. `OverlayWindow.tsx` unmounts the CC span and its
+  colon; `_overlay_target_size` swaps `OVERLAY_BASE_WIDTH` for the
+  narrower `OVERLAY_BASE_WIDTH_NO_MS` (116 vs 172) so the box hugs the
+  shorter `MM:SS`. Height is unchanged, so vertical centring and the
+  advanced-mode offsets row are unaffected; `apply_show_ms` resizes a
+  live overlay.
 - **The overlay context menu is its own window** (`menu.html`,
   frameless, on_top, positioned at the cursor). The overlay box is far
   too small to host a DOM menu — the old in-DOM `ContextMenu` visibly
   cropped. The menu closes on blur, Escape, or selection; Python also
-  closes it in `open_settings` (overlay teardown).
+  closes it in `stop_overlay` (overlay teardown). Its items are pinned
+  toggle, timer-size slider, order tracker, and exit — there is no "change
+  battle time" item (the setup window stays visible, so battle time is
+  edited there and streams to the overlay live).
 - **Controlled-component event values must be read synchronously.**
   React restores a controlled `<select>`/`<input>` to its prop value
   right after the handler returns, so reading `e.target.value` inside
@@ -126,10 +159,7 @@ locale (proper nouns); only chrome is localised.
   methods on worker threads and the sync daemon persists the offset
   cache from its own thread; every read-modify-write of `AppSettings`
   goes through `SettingsBus.mutate` (RLock held across mutation +
-  save). `SettingsBus.mutate` (an `RLock` held across the mutation and the
-JSON save) is the mechanism that keeps that contract intact under the
-worker-thread bridge dispatch.
-  serialisation.
+  save).
 - **The bridge validates everything.** Battle time through
   `normalize_battle_time`, locale/theme/size against allowlists,
   offsets strictly (reject — don't sanitize — live user input),
@@ -155,15 +185,16 @@ worker-thread bridge dispatch.
   new order would *insert* ahead of the queued one instead of appending —
   the reported insert-instead-of-enqueue bug.
 - **Timeline drags: drag-to-reorder with a true adjacent swap; JS mirrors
-  Python.** The rewrite (iterated several times on user feedback)
-  replaced an over-built full-cross / float-past-boundary / `icon_ms`-margin /
-  drop-anchor / re-pack scheme AND a later centre-crossing-with-spill scheme
-  that fired on a 1 px overlap and spilled the *top* order to the bottom when
-  you dragged the *bottom* one up ("last swaps with first"). The user wants to
-  drag an order **visibly on top of** another, swap only once it passes ~half
-  of it, swapped orders to **stay in place** (a true exchange, not a drift),
-  and adjacent-only reordering. The UI sends the *raw* (1 s-snapped) drag
-  target to `OrdersService.move`, which decides authoritatively.
+  Python.** The rewrite replaced an over-built full-cross /
+  float-past-boundary / `icon_ms`-margin / drop-anchor / re-pack scheme
+  AND a later centre-crossing-with-spill scheme that fired on a 1 px
+  overlap and spilled the *top* order to the bottom when you dragged the
+  *bottom* one up ("last swaps with first"). The user wants to
+  drag an order **visibly on top of** another, swap only once it passes
+  ~half of it, swapped orders to **stay in place** (a true exchange, not
+  a drift), and adjacent-only reordering. The UI sends the *raw* (1
+  s-snapped) drag target to `OrdersService.move`, which decides
+  authoritatively.
     1. **Valid anywhere `prep_start ≥ 0`.** The dragged order is placed at
        `anchor = clamp(raw, 0, BATTLE)` (NOT `BATTLE − ownLen`) — so it can
        sit near battle end with its effect running off the end, and that
@@ -186,10 +217,10 @@ worker-thread bridge dispatch.
        dragged order rises *above* a neighbour only once its **top** edge
        passes the neighbour's centre, and sinks *below* one only once its
        **bottom** edge passes it. So a drag covering < half a neighbour
-       snaps back (the "less sensitive" fix); dragging the bottom order up
-       past the middle swaps it with the **middle**, never the top; dragging
-       to the very top/bottom reaches it regardless of bar lengths. One
-       order per side (no overlaps). No `icon_ms`, no spill, no backward
+       snaps back (the "less sensitive" response); dragging the bottom order
+       up past the middle swaps it with the **middle**, never the top;
+       dragging to the very top/bottom reaches it regardless of bar lengths.
+       One order per side (no overlaps). No `icon_ms`, no spill, no backward
        shove, no gap collapse.
 
   `resolve_orders` is **unchanged** — it still enforces one-order-per-side
@@ -206,8 +237,8 @@ worker-thread bridge dispatch.
 - **No drag "shadow" flash on release.** `order_move`'s state push and the
   promise that clears the drag preview race: if the preview cleared first,
   the rAF loop drew one frame of (stale resolved + no override) — the
-  order's ghost back at its origin. The `ordersState` push handler now
-  points `stateRef` at the authoritative state **synchronously** (before
+  order's ghost back at its origin. The `ordersState` push handler points
+  `stateRef` at the authoritative state **synchronously** (before
   React's async re-render), so the worst frame the loop can draw is (new
   state + preview≈new), which is visually correct; the preview is dropped
   on the move promise's `.finally`. Do NOT mutate `dragOverrideRef.current`
@@ -260,30 +291,68 @@ worker-thread bridge dispatch.
   keeps ticking behind it (rAF never blocks).
 - **Closing the orders window forgets the match** (activations are
   session state; decks/recents persist via settings).
-- **The overlay shows timer text only** (no sync state — cross-platform
-  timer-surface rule), stays a solid `--overlay-bg` box identical in
-  both themes, `focus=False` so it never steals keyboard focus from
-  the game, and `easy_drag` + double-click (reopen settings) +
-  right-click (pin / change time / order tracker / exit) mirror the
-  standard interactions. The growing minutes field (WAITING hours out →
-  "421:44:12") scale-to-fits instead of truncating (the earlier overlay
-  silently dropped the third minutes digit).
-- **Push channel is fire-and-forget; bootstrap is the source of
-  truth.** `WebUIApp.push` swallows evaluate_js failures (window
-  mid-teardown); every window re-pulls full state via
-  `get_bootstrap()` / `orders_bootstrap()` on load, so a missed push
-  can never strand stale UI.
-- **1 Hz OS-timezone watcher.** A daemon thread covers: IANA identifier
-  change, DST offset flip under a live `ZoneInfo`, and the
-  static-offset fallback drifting from the OS offset. Any change drops
-  the boundary cache and re-pushes boundaries to **all** windows,
-  including the overlay.
+- **The setup window stays visible alongside the overlay.** Clicking
+  "Start Floating Timer" creates the overlay but does not hide setup, so
+  the user keeps editing while the overlay updates **live** — every setup
+  edit (battle time, show-ms, fps, offsets, calibration, scale) streams
+  to the overlay via the `boundariesChanged` / `settingsChanged`
+  pushes both windows receive, matching the Android live-update behaviour.
+  Because setup is always visible, the old double-click-to-reopen and the
+  "change battle time" menu item are gone. The primary button toggles:
+  `start_overlay` when idle, `stop_overlay` (tear down the overlay only)
+  while active. `start_overlay`/`stop_overlay` push
+  `overlayStateChanged {active: ...}` scoped to `("setup",)` purely to flip
+  that button label; `useAppCore` tracks it via the push (NOT
+  `document.visibilityState`). The `isParkedSetupWindow` exported function
+  (`ui/src/lib/visibility.ts`) is hardwired `false`, kept as the single seam
+  consulted by `clock.ts` `suspend/resumeClock` and the `useAppCore` rollover
+  poll should a hidden state ever return. `forceReanchor` stays unconditional
+  so a calibration edit on a *visible* surface still refreshes. Visible
+  windows (overlay / orders / a shown setup) keep anchoring and polling
+  exactly as before; failure mode is safe — if the push never arrives the
+  loops simply never park.
+- **The tz watcher runs at 1 Hz in a daemon thread.** It covers IANA
+  identifier change, DST offset flip under live `ZoneInfo`, and the
+  frozen-offset fallback case; any change drops the boundary cache and
+  re-pushes boundaries to **all** windows — including the overlay. The
+  per-tick body lives in `_tz_watch_tick(last_offset_minutes)` (the loop is
+  a thin `while self.running` wrapper, so the tick is unit-testable without
+  an infinite loop). It detects the same-id DST flip by comparing the raw
+  OS offset in minutes across ticks — in the same-id branch the label's
+  name part is constant, so the numeric offset carries all the information.
+  Do NOT reintroduce a per-tick `_timezone_label` call (a second registry
+  read purely to compare label strings); `_timezone_label` survives only in
+  `boundaries_payload`, which runs on recompute, not every second.
 - **Sync loop contracts are verbatim** in `sync_service.py`: regional
   cold start + iburst caps, `MIN_CONSENSUS_SERVERS = 3` widening,
   steady-state Cloudflare narrowing, auto-pool `burst_size=5` with
   `skip_hosts=STEADY_STATE_SKIP_HOSTS` (NICT rate policy), 15/30/60 s
   steady-state sleep cadence, 30 s offset-cache persist throttle,
-  provider_family pass-through.
+  provider_family pass-through. The sleep *durations* are the
+  cross-platform contract; the wait *mechanism* is a single wakeable
+  `threading.Event.wait(sleep_seconds)` (`self._wake`, set by `stop()`),
+  NOT a 0.1 s busy-poll loop — it stays fully descheduled for the whole
+  interval yet a quit breaks it instantly. `stop()` is terminal-only, so
+  the never-cleared Event is safe; do NOT revert to the busy-poll.
+- **Quit must reap the WebView2 tree AND exit now.** The app runs
+  `webview.start(private_mode=False, storage_path=...)` for a warm
+  cross-launch cache (avoids the cold-start blank-frame race), but that
+  disables pywebview's only deterministic teardown: `edgechromium`'s
+  `clear_user_data` (the sole caller of `webview.Dispose()` +
+  `process.WaitForExit`) early-returns when `private_mode` is False.
+  After the GUI loop returns, `run()` calls
+  `_terminate_webview_child_processes()` (a Toolhelp32 descendant walk —
+  `_webview_descendant_pids` — that force-terminates this
+  process's `msedgewebview2.exe` children) then `_force_process_exit()`
+  (`TerminateProcess(GetCurrentProcess())`). Both halves drop to ~0.3 s
+  E2E. **Use `TerminateProcess`, not `os._exit`/`ExitProcess`** — the
+  latter runs `DLL_PROCESS_DETACH` for WebView2's DLLs, which measurably
+  *blocks* (~2 s), so it is slower than a normal exit; `TerminateProcess`
+  skips DLL detach. Safe at this point: windows are destroyed, the sync
+  loop is stopped, and every settings write is synchronous + atomic
+  (`SettingsBus`), so nothing is pending. The cleanup runs only on the
+  normal-quit path (after the `try/finally`); a `start()` failure re-raises
+  so `gui.py`'s startup error log is untouched.
 
 ## Build & packaging
 
@@ -299,37 +368,30 @@ worker-thread bridge dispatch.
 - Missing WebView2 runtime → `WebUIApp.run` catches the start failure
   and shows a MessageBox pointing at Microsoft's Evergreen installer.
 
-### Toolchain notes
+### Toolchain
 
-The frontend toolchain — **Vite 8** (Rolldown bundler + Oxc transformer;
-no esbuild in the dependency tree), **React 19**, **TypeScript 5.9** —
-imposes a few build-config requirements:
+The frontend toolchain uses Vite 8 (Rolldown bundler + Oxc transformer;
+**no esbuild in the dependency tree**), React 19, Vitest 4, and
+TypeScript 5.9. Toolchain-specific requirements:
 
-- **`build.rolldownOptions`** is the Vite 8 key in `ui/vite.config.ts`
-  (the multi-page `input` map is the same shape Vite 6 called
-  `build.rollupOptions`). Vite 8 reads the Rolldown-named option.
-- **`import.meta.dirname`** is used in `vite.config.ts` (the config is
-  ESM; `__dirname` is not defined there). It backs the `outDir` and
-  all four HTML `input` entries.
-- **`build.target: "chrome120"`** is set explicitly — the app only ever
-  runs inside the evergreen WebView2 runtime, so a fixed modern target
-  gives deterministic output instead of relying on browserslist defaults.
-- `base: "./"` remains a hard invariant: the packaged EXE loads the bundle
-  over `file://`, so emitted HTML must reference `./assets/...` relatively.
-- **Lint/format:** `npm run lint` (ESLint 10 flat config in
+- **`build.rolldownOptions`** replaces the old `build.rollupOptions` key in
+  `ui/vite.config.ts` (the multi-page `input` map is unchanged). Vite 8
+  reads the Rolldown-named option.
+- **`import.meta.dirname`** replaces `__dirname` in `vite.config.ts` (the
+  config is ESM; `__dirname` is not defined). Used for the `outDir` and all
+  four HTML `input` entries.
+- **`build.target: "chrome120"`** is set explicitly — the app only ever runs
+  inside the evergreen WebView2 runtime, so a fixed modern target gives
+  deterministic output instead of relying on browserslist defaults.
+- `base: "./"` is unchanged and remains a hard invariant: the packaged EXE
+  loads the bundle over `file://`, so emitted HTML must reference
+  `./assets/...` relatively.
+- **Lint/format gates:** `npm run lint` (ESLint 10 flat config in
   `ui/eslint.config.js` — typescript-eslint + react-hooks + react-refresh)
-  and `npm run format` / `format:check` (Prettier, `.prettierrc.json`).
-  The `eslint-plugin-react-hooks` v7 `recommended` preset's
-  `react-hooks/refs` and `react-hooks/set-state-in-effect` rules are
-  disabled in the flat config (documented inline) because they misfire on
-  this codebase's intentional ref-forwarding / latest-ref / one-way-latch
-  patterns; `rules-of-hooks` and `exhaustive-deps` stay on.
-
-## Dev workflow
-
-```powershell
-# Terminal 1 — frontend HMR
-cd ui; npm run dev
-# Terminal 2 — app against the dev server
-$env:PYTHONPATH = "src"; $env:NANAHO_UI_DEV = "1"; python -m allb_timer.gui
-```
+  and `npm run format` / `format:check` (Prettier, `.prettierrc.json`). The
+  `eslint-plugin-react-hooks` v7 `recommended` preset's
+  `react-hooks/refs` and `react-hooks/set-state-in-effect` rules are disabled
+  in the flat config (documented inline) because they misfire on this
+  codebase's intentional ref-forwarding / latest-ref / one-way-latch
+  patterns; `rules-of-hooks` and `exhaustive-deps` stay on. Run
+  `npm run lint` and `npm run build` locally before shipping.
