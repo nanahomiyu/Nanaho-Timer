@@ -8,7 +8,7 @@ shared clock model, four UI languages.
   (`cn` / `hk` / `mo` / `jp` / `tw` / `my` / `au` / `us`), widening to a
   shared 8-server `auto` pool when fewer than three regional servers agreed
 - User picks the daily battle start time once
-- The live surface shows only the timer — sync state lives on the setup screen
+- The live surface shows only the timer - sync state lives on the setup screen
 - In-app language switcher: **English · 繁體中文 · 简体中文 · 日本語**
 - Bundled Inter Bold with tabular digits so every platform renders the timer
   with pixel-comparable glyphs
@@ -35,8 +35,8 @@ corner** of the setup screen:
 
 | Button | Mechanism |
 |--------|-----------|
-| 🌐 globe — language picker | Drop-down with `English / 繁體中文 / 简体中文 / 日本語` |
-| ☀ / ☾ / ◑ — theme toggle  | Light / Dark / System (follows OS) |
+| 🌐 globe - language picker | Drop-down with `English / 繁體中文 / 简体中文 / 日本語` |
+| ☀ / ☾ / ◑ - theme toggle  | Light / Dark / System (follows OS) |
 
 Both selections persist across launches.
 
@@ -46,7 +46,7 @@ Build the EXE with `scripts\build_windows_artifacts.ps1` (see
 [`docs/windows-artifacts.md`](docs/windows-artifacts.md) for the full
 flow), then double-click `NanahoTimer.exe`.
 
-- **WebView2 UI** (pywebview + Vite 8 + React 19 + TypeScript 5.9) —
+- **WebView2 UI** (pywebview + Vite 8 + React 19 + TypeScript 5.9) -
   a Chromium-rendered frontend. Architecture details in
   [docs/windows-webview-architecture.md](docs/windows-webview-architecture.md).
 - **Top-right** theme button + globe-icon language drop-down
@@ -62,12 +62,13 @@ flow), then double-click `NanahoTimer.exe`.
   agreed
 - Steady-state sync uses Cloudflare primary + `auto` fallback
 - Battle-time pickers (hour / minute / AM-PM) + **overlay scale slider**
-  (50–300 %, soft-snapping to presets) — a single continuous control
+  (50–300 %, soft-snapping to presets) - a single continuous control
   in place of the previous Small / Medium / Large segmented picker
 - Floating timer: rectangular dark box, tabular-digit `MM:SS:CC`,
-  drag to move, double-click to reopen settings, right-click opens a
-  separate frameless menu window (pin toggle, scale slider, change time,
-  order tracker, exit)
+  drag to move, right-click opens a separate frameless menu window (pin
+  toggle, scale slider, order tracker, exit). The setup window stays
+  visible alongside the overlay and every edit streams to it live; the
+  primary button toggles Start / Stop Floating Timer
 - **Re-sync** button forces a fresh NTP round on demand
 - **Manual calibration** slider (collapsed, default 0) at the bottom of the
   setup screen - a signed ms nudge to the displayed timer, applied live
@@ -78,7 +79,7 @@ flow), then double-click `NanahoTimer.exe`.
 - **Show-ms toggle** (default on) - off drops the centisecond field for a
   compact `MM:SS`; the React overlay unmounts the CC span and Python narrows
   the floating box so it hugs the shorter line (height unchanged)
-- **Legion Match order tracker** (Windows-only) — interactive real-time
+- **Legion Match order tracker** (Windows-only) - interactive real-time
   tracker for *Assault Lily Last Bullet* レギオンマッチ orders. Two
   palettes (自軍 / 敵軍), per-side live status cards, a vertical mirrored
   timeline, drag-to-reorder, undo/redo, ±1 s keyboard nudge. Full design
@@ -98,7 +99,7 @@ Build the APK with `gradlew.bat assembleDebug` (see
 - **Overlay scale slider** (50–300 %) mirroring the Windows control;
   `OverlayScaleBus` (in-process StateFlow) drives live resize, persists
   on release. 100 % is the default fixed geometry.
-- Compact top-center overlay HUD — **solid rectangular box** with tight
+- Compact top-center overlay HUD - **solid rectangular box** with tight
   padding (8 dp horizontal / 3 dp vertical) so it hugs the digits
 - Full-screen landscape timer mode
 - Single shared remote-clock stream feeds both setup + both timer surfaces
@@ -109,9 +110,8 @@ Build the APK with `gradlew.bat assembleDebug` (see
   session zone change rebuilds the timeline against the new zone
 - **Sync Region** override (`SyncRegion.kt`) for VPN / travel cases
 - **Manual calibration** (collapsed, default 0) at the bottom of the setup
-  screen; default 0 on every device with no emulator-specific seed (the
-  former hidden ~120 ms emulator compensation was removed - dial in a
-  calibration by hand if your emulator looks late)
+  screen; default 0 on every device with no emulator-specific seed - use
+  the calibration control if your emulator display looks late
 - **Overlay frame-rate cap** (`FrameRateCard`, default *Smooth*) - *Smooth*
   keeps the 100 Hz centisecond tick; a `10 / 15 / 30 / 60 / 120 fps` preset
   throttles `SharedRemoteClock`'s tick-loop delay to save power
@@ -126,7 +126,7 @@ SwiftUI app under [`mobile/apple/AllBTimer`](mobile/apple/AllBTimer), shipping
 (iOS 16.0+, `com.nanahotimer.app`) and `NanahoTimerMac` (macOS 13.0+,
 `com.nanahotimer.mac`). Builds locally on a Mac via
 `xcodegen generate && open NanahoTimer.xcodeproj`, or in GitHub Actions via the
-`iOS Build` and `macOS Build` workflows.
+**Build iOS & macOS** workflow (manual dispatch).
 
 - Built against the **iOS 26 / macOS 26 SDK** with a **16.0 / 13.0 deployment
   target** - one binary per target runs iOS 16→26 / macOS 13→26. The latest
@@ -135,7 +135,7 @@ SwiftUI app under [`mobile/apple/AllBTimer`](mobile/apple/AllBTimer), shipping
   `.ultraThinMaterial`. CI runs on the `macos-26` runner / Xcode 26.
 - **Top-right** sun/moon `Menu` (light / dark / system) + globe `Menu`
   (language picker). SwiftUI's `Menu` never has the AutoComplete filter
-  bug — list is always the full four locales.
+  bug - list is always the full four locales.
 - Background gradient and card colours adapt automatically to the
   resolved theme
 - PiP timer card (floats over the game) with selectable `10 / 15 / 30 / 60 / 120 fps`
@@ -195,28 +195,28 @@ language survives app restarts.
 
 ## Building
 
-- **Windows EXE** — `scripts\build_windows_artifacts.ps1`. See
+- **Windows EXE** - `scripts\build_windows_artifacts.ps1`. See
   [`docs/windows-artifacts.md`](docs/windows-artifacts.md).
-- **Android APK** — `gradlew.bat assembleDebug` / `assembleRelease`. See
+- **Android APK** - `gradlew.bat assembleDebug` / `assembleRelease`. See
   [`docs/android-build.md`](docs/android-build.md).
-- **iOS sideload IPA + macOS .app** — run the **Build iOS & macOS**
+- **iOS sideload IPA + macOS .app** - run the **Build iOS & macOS**
   workflow on GitHub Actions (`macos-26` runner, manual dispatch only).
   It produces an unsigned `NanahoTimer-ios-sideload-ipa` artifact (sign
   and install via AltStore or Sideloadly) and a zipped unsigned
   `NanahoTimer-macos-app` artifact. See
-  [`.github/workflows/ios-build.yml`](.github/workflows/ios-build.yml)
+  [`.github/workflows/apple-build.yml`](.github/workflows/apple-build.yml)
   and [`docs/apple-build.md`](docs/apple-build.md).
 
 End-user install instructions in Traditional Chinese: [`setup.md`](setup.md).
 
 ## Docs
 
-- [`docs/sync-architecture.md`](docs/sync-architecture.md) — how NTP sync works
-- [`docs/android-build.md`](docs/android-build.md) — Android build + install
-- [`docs/apple-build.md`](docs/apple-build.md) — Apple build instructions
-- [`docs/windows-artifacts.md`](docs/windows-artifacts.md) — Windows packaging
-- [`docs/windows-webview-architecture.md`](docs/windows-webview-architecture.md) — WebView2 UI architecture
-- [`docs/order-tracker.md`](docs/order-tracker.md) — Legion Match order tracker
+- [`docs/sync-architecture.md`](docs/sync-architecture.md) - how NTP sync works
+- [`docs/android-build.md`](docs/android-build.md) - Android build + install
+- [`docs/apple-build.md`](docs/apple-build.md) - Apple build instructions
+- [`docs/windows-artifacts.md`](docs/windows-artifacts.md) - Windows packaging
+- [`docs/windows-webview-architecture.md`](docs/windows-webview-architecture.md) - WebView2 UI architecture
+- [`docs/order-tracker.md`](docs/order-tracker.md) - Legion Match order tracker
 
 ## Repo layout
 

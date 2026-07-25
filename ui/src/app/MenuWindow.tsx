@@ -87,6 +87,7 @@ export function MenuWindow() {
         <div style={{ padding: "0 10px" }}>
           <ScaleSlider
             value={settings.overlay_scale}
+            label={t("timer_size")}
             onPreview={(v) =>
               void api().then((b) => b.set_overlay_scale(v, false))
             }

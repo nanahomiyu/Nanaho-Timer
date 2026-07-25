@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nanaho-timer"
-version = "1.2.0"
+version = "1.2.1"
 description = "Nanaho Timer — cross-platform synchronized overlay timer for mobile games."
 readme = "README.md"
 requires-python = ">=3.11"

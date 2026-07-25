@@ -74,10 +74,8 @@ class ConfigStore(context: Context) {
     /**
      * Manual-calibration lead in ms, snapped/clamped on read and write.
      * Defaults to 0 on a fresh install; the user sets it from the setup
-     * slider. (There is no emulator-specific default: the former hidden
-     * ~120 ms emulator compensation was removed - it was an unverified
-     * hand-picked constant, and the manual calibration covers the same
-     * need on any device.)
+     * slider. (There is no emulator-specific default - the manual
+     * calibration covers every device, emulator included.)
      */
     var calibrationMs: Long
         get() = SessionTimeline.sanitizeCalibrationMs(prefs.getLong(KEY_CALIBRATION_MS, 0L))

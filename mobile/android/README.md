@@ -9,8 +9,8 @@ NTP pool, same falseticker thresholds, same centisecond snap).
 Jetpack Compose with Material 3 light + dark colour schemes. Top-right
 header chrome carries:
 
-- ☀ / ☾ / ◑ — light / dark / system theme toggle (persisted)
-- 🌐 — language picker drop-down (`English / 繁體中文 / 简体中文 / 日本語`)
+- ☀ / ☾ / ◑ -- light / dark / system theme toggle (persisted)
+- 🌐 -- language picker drop-down (`English / 繁體中文 / 简体中文 / 日本語`)
 
 Battle-time pickers are `ExposedDropdownMenuBox` (hour / minute / AM-PM).
 A "Re-sync" button triggers an immediate manual NTP round.
@@ -26,6 +26,19 @@ box hugs the digits at every scale. Live resize goes through
 `global`) for VPN / travel cases. Overrides the pool in cold start AND steady state; fires
 an immediate re-sync on change. NTP-pool-only -- timer math always uses
 the real OS timezone.
+
+**Display group** mirrors the Windows and Apple setup screens:
+
+- **Show milliseconds** toggle (default on). Off drops the `:CC` field for a
+  compact `MM:SS`; the WRAP_CONTENT overlay re-anchors live through
+  `OverlayShowMsBus`.
+- **Overlay frame-rate cap** (default *Smooth*, plus 10 / 15 / 30 / 60 /
+  120 fps presets). Smooth renders at the native cadence; a cap throttles
+  the `SharedRemoteClock` tick loop to save power.
+- **Manual calibration** (collapsed, default 0) - a signed millisecond nudge
+  to the displayed time, clamped to +-1 s in 5 ms steps. Phase boundaries
+  never move. There is no emulator-specific seed; dial one in by hand if a
+  device looks late.
 
 Persisted `battleTime` is parsed defensively -- if the SharedPreferences
 value is malformed (corruption, restore from older format) the picker
@@ -77,12 +90,19 @@ full build + install commands.
 - `OverlayBattleTimeBus.kt`: in-process StateFlow carrying live battle-time
   picker edits to a running overlay (re-interprets the phase math; the
   launch Intent stays the source of truth at start)
+- `OverlayShowMsBus.kt`: in-process StateFlow carrying live show-milliseconds
+  toggles to a running overlay (re-anchors the WRAP_CONTENT box)
 - `FullscreenTimerActivity.kt`: full-screen landscape surface with
   timezone-change receiver
 - `SharedRemoteClock.kt`: single 100 Hz `nowUtcMs` `StateFlow`
 - `DisciplinedClock.kt` / `NtpSyncClient.kt`: NTP discipline mirroring Python
 - `SessionTimeline.kt`: absolute-boundary phase math, defensive parser
 - `SyncRegion.kt`: manual NTP pool override (detect/cn/hk/mo/jp/tw/my/au/us/global)
+- `TimerConfig.kt`: the persisted user configuration (advanced mode +
+  offsets drive the cross-platform corner readouts)
+- `TextChangeGate.kt`: suppresses redundant `setText` on the live surfaces
+  (the shared clock republishes at up to 100 Hz)
 - `ConfigStore.kt`: SharedPreferences wrapper (battle time, locale, theme,
-  overlay scale, sync region, warm-start offset cache)
+  overlay scale, sync region, advanced mode + offsets, show-ms,
+  overlay frame-rate cap, manual calibration, warm-start offset cache)
 - `TimerTypefaces.kt`: Inter Bold loader from `assets/fonts/`

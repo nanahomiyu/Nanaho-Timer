@@ -56,13 +56,52 @@ enum FontLoader {
 
     /// The UI body font. Matches the timer face at a smaller size so the
     /// setup screen and the live timer feel typographically unified.
-    static func uiFont(size: CGFloat, weight: Font.Weight = .regular) -> Font {
+    ///
+    /// Scales with the user's Dynamic Type setting (`relativeTo:`), so the
+    /// setup chrome honours Larger Text. The live-timer faces stay on
+    /// ``timerFont(size:)`` / ``uiKitTimerFont(size:weight:)`` on purpose:
+    /// the PiP buffer, floating overlay, and fullscreen digits are
+    /// instrument surfaces whose size the user controls directly (scale /
+    /// W+H sliders), not reading text.
+    static func uiFont(
+        size: CGFloat,
+        weight: Font.Weight = .regular,
+        relativeTo style: Font.TextStyle = .body,
+    ) -> Font {
         registerBundledFonts()
         if bundledFontIsAvailable {
-            return .custom("Inter", size: size).weight(weight)
+            return .custom("Inter", size: size, relativeTo: style).weight(weight)
         }
+        #if canImport(UIKit)
+        // No `Font.system(size:relativeTo:)` exists; route the fallback
+        // through UIFontMetrics so it tracks Dynamic Type like the custom
+        // path (same `style`, so both paths scale identically). SwiftUI
+        // re-evaluates view bodies on a type-size change, so the scaled
+        // value refreshes with them.
+        let scaled = UIFontMetrics(forTextStyle: uiKitTextStyle(style)).scaledValue(for: size)
+        return .system(size: scaled, weight: weight)
+        #else
         return .system(size: size, weight: weight)
+        #endif
     }
+
+    #if canImport(UIKit)
+    private static func uiKitTextStyle(_ style: Font.TextStyle) -> UIFont.TextStyle {
+        switch style {
+        case .largeTitle: return .largeTitle
+        case .title: return .title1
+        case .title2: return .title2
+        case .title3: return .title3
+        case .headline: return .headline
+        case .subheadline: return .subheadline
+        case .callout: return .callout
+        case .footnote: return .footnote
+        case .caption: return .caption1
+        case .caption2: return .caption2
+        default: return .body
+        }
+    }
+    #endif
 
     #if canImport(UIKit)
     /// UIKit-flavoured timer font for code paths that draw via Core

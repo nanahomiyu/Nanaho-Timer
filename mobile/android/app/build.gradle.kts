@@ -4,11 +4,12 @@ import java.io.FileInputStream
 plugins {
     id("com.android.application")
     kotlin("android")
+    id("io.github.takahirom.roborazzi")
 }
 
 // Load signing config from keystore.properties (gitignored). If absent,
-// the release build still completes but produces an unsigned APK — the
-// distributed v0.1 APK is signed locally on the maintainer's machine.
+// the release build still completes but produces an unsigned APK;
+// distributed release APKs are signed locally with the project keystore.
 val keystorePropertiesFile = rootProject.file("keystore.properties")
 val keystoreProperties = Properties().apply {
     if (keystorePropertiesFile.exists()) {
@@ -25,8 +26,8 @@ android {
         applicationId = "com.allbtimer.overlay"
         minSdk = 26
         targetSdk = 36
-versionCode = 6
-versionName = "1.2.0"
+versionCode = 7
+versionName = "1.2.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -73,6 +74,17 @@ versionName = "1.2.0"
     buildFeatures {
         viewBinding = true
         compose = true
+        // The setup header shows "v<versionName>" via BuildConfig (AGP 8
+        // defaults the class off).
+        buildConfig = true
+    }
+
+    testOptions {
+        unitTests {
+            // Robolectric screenshot tests (Roborazzi) inflate real
+            // resources on the JVM — no emulator involved.
+            isIncludeAndroidResources = true
+        }
     }
 
     // Compose Compiler 1.5.15 is the last version in the legacy line that
@@ -107,6 +119,15 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     testImplementation("junit:junit:4.13.2")
+    // JVM screenshot tests: Robolectric native graphics + Roborazzi
+    // (record/verify tasks: `recordRoborazziDebug` / `verifyRoborazziDebug`).
+    testImplementation("org.robolectric:robolectric:4.13")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi:1.26.0")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.26.0")
+    testImplementation("androidx.test.ext:junit:1.2.1")
+    testImplementation(composeBom)
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
 }

@@ -39,6 +39,22 @@ export function effectRemainingMs(
   return Math.max(r.effectEndMs - nowElapsedMs, 0);
 }
 
+/** Battle-clock remaining ms at the moment an order actually fires
+ * (prep end), or null when it never does: no prepare window, or the
+ * 2:00 cap landing mid-prepare (effectEnd < prepEnd — the order ends
+ * without firing). Single home for the guard so every surface that
+ * shows the activation reading (bar stamp, ruler chips, status cards)
+ * agrees on the edge cases. */
+export function activationRemainingMs(w: {
+  prepStartMs: number;
+  prepEndMs: number;
+  effectEndMs: number;
+}): number | null {
+  if (w.prepEndMs <= w.prepStartMs) return null;
+  if (w.prepEndMs > w.effectEndMs) return null;
+  return BATTLE_DURATION_MS - w.prepEndMs;
+}
+
 /** Mirror of `core.orders.side_status`. */
 export function sideStatus(
   resolved: ResolvedOrderDto[],
@@ -70,5 +86,8 @@ export function wikiUrl(orderId: number): string {
 }
 
 export function iconUrl(icon: string): string {
-  return `./orders/${icon}`;
+  // Resolve against the BUILD base, not the page URL, so the icons load
+  // regardless of how the hosting page URL is spelled. BASE_URL is "./"
+  // here, keeping the packaged app's relative layout.
+  return `${import.meta.env.BASE_URL}orders/${icon}`;
 }

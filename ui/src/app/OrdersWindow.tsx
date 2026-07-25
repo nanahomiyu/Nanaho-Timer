@@ -1,9 +1,9 @@
 /**
- * Legion Match order tracker for the WebView2 UI: two side palettes
- * (deck + searchable catalogue), per-side live status cards, the
- * mirrored vertical timeline, blocked (使用不可) tile dimming,
- * cancel-confirm modal, clear-all, deck management via right-click,
- * and Japanese order names on every locale.
+ * Legion Match order tracker — feature parity with the legacy
+ * `OrderTrackerWindow`: two side palettes (deck + searchable catalogue),
+ * per-side live status cards, the mirrored vertical timeline, blocked
+ * (使用不可) tile dimming, cancel-confirm modal, clear-all, deck
+ * management via right-click, and Japanese order names on every locale.
  *
  * Live rendering: a rAF loop draws the canvas + header clock; React
  * state ticks at 10 Hz for the status cards; palettes restyle only when
@@ -31,6 +31,7 @@ import {
 import { useAppCore } from "../lib/useAppCore";
 import {
   BATTLE_DURATION_MS,
+  activationRemainingMs,
   effectRemainingMs,
   iconUrl,
   phaseAt,
@@ -143,8 +144,8 @@ export function OrdersWindow() {
   } | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   // Recency snapshot taken at window open — the palette sort order must
-  // NOT change under the user's cursor mid-battle; activations update
-  // recents for the *next* open only.
+  // NOT change under the user's cursor mid-battle (legacy invariant);
+  // activations update recents for the *next* open only.
   const [recentSnapshot, setRecentSnapshot] = useState<Record<Side, number[]>>({
     us: [],
     enemy: [],
@@ -155,6 +156,11 @@ export function OrdersWindow() {
   const clockRef = useRef<HTMLDivElement>(null);
   const stateRef = useRef<OrdersState | null>(null);
   stateRef.current = state;
+  // Pointer/touch handlers hit-test against the same battle clock the draw
+  // loop stacked the label blocks with (the stacking reserves the
+  // activation-stamp row only while the stamp is visible).
+  const elapsedRef = useRef(0);
+  elapsedRef.current = elapsed;
   const boundariesRef = useRef<Boundaries | null>(null);
   boundariesRef.current = boundaries;
   const tRef = useRef<Translate>(t);
@@ -164,16 +170,26 @@ export function OrdersWindow() {
 
   useEffect(() => {
     let cancelled = false;
-    void api().then(async (bridge) => {
-      const boot = await bridge.orders_bootstrap();
-      if (cancelled) return;
-      setCatalog(boot.catalog);
-      setState(boot.state);
-      setRecentSnapshot({
-        us: boot.state.prefs.us.recent,
-        enemy: boot.state.prefs.enemy.recent,
-      });
-    });
+    let retryTimer: number | undefined;
+    // A failed bootstrap (e.g. the catalogue not being readable yet) must
+    // not strand the "loading" state forever - retry with a short delay.
+    const load = () => {
+      void api()
+        .then(async (bridge) => {
+          const boot = await bridge.orders_bootstrap();
+          if (cancelled) return;
+          setCatalog(boot.catalog);
+          setState(boot.state);
+          setRecentSnapshot({
+            us: boot.state.prefs.us.recent,
+            enemy: boot.state.prefs.enemy.recent,
+          });
+        })
+        .catch(() => {
+          if (!cancelled) retryTimer = window.setTimeout(load, 2_000);
+        });
+    };
+    load();
     const off = onPush("ordersState", (s) => {
       // Make the rAF draw loop see the authoritative state THIS frame
       // (synchronously, before React's async re-render commits it). This is
@@ -187,6 +203,7 @@ export function OrdersWindow() {
     });
     return () => {
       cancelled = true;
+      if (retryTimer !== undefined) window.clearTimeout(retryTimer);
       off();
     };
   }, []);
@@ -306,12 +323,40 @@ export function OrdersWindow() {
     return { px: e.clientX - rect.left, py: e.clientY - rect.top };
   };
 
+  // Touch: the canvas keeps default touch-action so touches scroll and
+  // zoom like anywhere else on the page, but touch-action cannot switch
+  // mid-gesture — so this non-passive touchstart claims the gesture
+  // (preventDefault stops the browser pan) only when a single finger
+  // lands on an order bar, keeping drag-to-reorder. Everywhere else the
+  // swipe scrolls normally.
+  const timelineMounted = state !== null;
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const onTouchStart = (e: TouchEvent) => {
+      const s = stateRef.current;
+      if (!s || e.touches.length !== 1) return;
+      const rect = canvas.getBoundingClientRect();
+      const t = e.touches[0];
+      const hit = hitTestTimeline(
+        canvas,
+        s.resolved,
+        t.clientX - rect.left,
+        t.clientY - rect.top,
+        elapsedRef.current,
+      );
+      if (hit) e.preventDefault();
+    };
+    canvas.addEventListener("touchstart", onTouchStart, { passive: false });
+    return () => canvas.removeEventListener("touchstart", onTouchStart);
+  }, [timelineMounted]);
+
   const onCanvasPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const s = stateRef.current;
     const canvas = e.currentTarget;
     if (!s) return;
     const { px, py } = canvasPoint(e);
-    const hit = hitTestTimeline(canvas, s.resolved, px, py);
+    const hit = hitTestTimeline(canvas, s.resolved, px, py, elapsedRef.current);
     if (!hit) {
       setSelected(null);
       return;
@@ -341,7 +386,13 @@ export function OrdersWindow() {
     const { px, py } = canvasPoint(e);
     const drag = dragRef.current;
     if (!drag) {
-      canvas.style.cursor = hitTestTimeline(canvas, s.resolved, px, py)
+      canvas.style.cursor = hitTestTimeline(
+        canvas,
+        s.resolved,
+        px,
+        py,
+        elapsedRef.current,
+      )
         ? "grab"
         : "default";
       return;
@@ -417,7 +468,7 @@ export function OrdersWindow() {
     );
     if (isActive) {
       // Cancelling an active order requires confirmation — its
-      // clicked-at time is unrecoverable.
+      // clicked-at time is unrecoverable (legacy modal invariant).
       setConfirm({ side, order });
       return;
     }
@@ -426,15 +477,29 @@ export function OrdersWindow() {
   };
 
   if (!state) {
+    // Bootstrap in flight — name the state instead of a blank window.
     return (
-      <div style={{ display: "grid", placeItems: "center", height: "100%" }} />
+      <div
+        style={{
+          display: "grid",
+          placeItems: "center",
+          height: "100%",
+          color: "var(--text-muted)",
+          fontSize: 13,
+        }}
+      >
+        {t("order_loading")}
+      </div>
     );
   }
 
   const indicators = modifierIndicators(state.resolved, byId, elapsed);
 
   return (
+    // The class names are stable layout hooks; this bundle ships no rules
+    // for them.
     <div
+      className="orders-root"
       style={{
         height: "100%",
         display: "flex",
@@ -444,6 +509,7 @@ export function OrdersWindow() {
     >
       {/* header — phase clock dead-centre, actions on the right */}
       <header
+        className="orders-header"
         style={{
           position: "relative",
           display: "flex",
@@ -451,7 +517,7 @@ export function OrdersWindow() {
           gap: 10,
         }}
       >
-        <div style={{ flex: 1, minWidth: 0 }}>
+        <div className="orders-title" style={{ flex: 1, minWidth: 0 }}>
           <h1 style={{ margin: 0, fontSize: 20, fontWeight: 700 }}>
             {t("order_tracker_title")}
           </h1>
@@ -467,7 +533,7 @@ export function OrdersWindow() {
         </div>
         <div
           ref={clockRef}
-          className="timer-digits"
+          className="timer-digits orders-clock"
           style={{
             position: "absolute",
             left: "50%",
@@ -481,7 +547,7 @@ export function OrdersWindow() {
         />
         <button
           className="btn btn-ghost btn-icon"
-          style={{ height: 34, width: 34, fontSize: 15 }}
+          style={{ height: 40, width: 40, fontSize: 16 }}
           title={`${t("order_undo")} (Ctrl+Z)`}
           aria-label={t("order_undo")}
           disabled={!state.canUndo}
@@ -491,7 +557,7 @@ export function OrdersWindow() {
         </button>
         <button
           className="btn btn-ghost btn-icon"
-          style={{ height: 34, width: 34, fontSize: 15 }}
+          style={{ height: 40, width: 40, fontSize: 16 }}
           title={`${t("order_redo")} (Ctrl+Y)`}
           aria-label={t("order_redo")}
           disabled={!state.canRedo}
@@ -501,7 +567,7 @@ export function OrdersWindow() {
         </button>
         <button
           className="btn btn-ghost"
-          style={{ height: 34 }}
+          style={{ height: 40 }}
           onClick={() => setConfirmClear(true)}
         >
           {t("order_clear_all")}
@@ -510,6 +576,7 @@ export function OrdersWindow() {
 
       {/* body */}
       <div
+        className="orders-body"
         style={{
           flex: 1,
           minHeight: 0,
@@ -518,7 +585,10 @@ export function OrdersWindow() {
           marginTop: 12,
         }}
       >
-        <div style={{ flex: 11, minWidth: 0, display: "flex", gap: 10 }}>
+        <div
+          className="orders-palettes"
+          style={{ flex: 11, minWidth: 0, display: "flex", gap: 10 }}
+        >
           {SIDES.map((side) => (
             <Palette
               key={side}
@@ -532,6 +602,7 @@ export function OrdersWindow() {
           ))}
         </div>
         <div
+          className="orders-right"
           style={{
             flex: 9,
             minWidth: 0,
@@ -541,6 +612,7 @@ export function OrdersWindow() {
           }}
         >
           <div
+            className="orders-status"
             style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}
           >
             {SIDES.map((side) => (
@@ -642,13 +714,10 @@ function ConfirmCancel(props: {
   onRemove: () => void;
 }) {
   const { t, orderName, onKeep, onRemove } = props;
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Enter") onRemove();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onRemove]);
+  // No window-level Enter handler: it fired the destructive Remove while
+  // autoFocus sat on the safe Keep button, so Enter both kept AND removed.
+  // Native button activation (Enter/Space on the focused button) is the
+  // whole keyboard story — identical to the clear-all modal.
   return (
     <>
       <h2 style={{ margin: 0, fontSize: 15, fontWeight: 700 }}>
@@ -700,10 +769,21 @@ function StatusCard(props: {
     icon = order ? iconUrl(order.icon) : null;
     name = order?.nameJa ?? String(current.orderId);
     const phase = phaseAt(current, elapsed);
-    const status =
+    let status =
       phase === "casting"
         ? `${t("order_casting")} ${formatSecondsClock(remainingInPhaseMs(current, elapsed))}`
         : `${t("order_active")} ${formatSecondsClock(effectRemainingMs(current, elapsed))}`;
+    // While casting, also pin the battle-clock activation moment — the
+    // fixed target players micro-adjust against. Appended to the countdown
+    // LINE, not added as a third line: the card is sized for name + two
+    // detail lines (minHeight 96), and a third line grew the card row and
+    // pushed the whole timeline down whenever an order was casting.
+    // `activationRemainingMs` owns the never-fires edge cases (2:00 cap
+    // mid-prepare, no prep).
+    const castingActivation = activationRemainingMs(current);
+    if (phase === "casting" && castingActivation !== null) {
+      status = `${status} · ${t("order_activates_at", formatSecondsClock(castingActivation))}`;
+    }
     let ends = t(
       "order_ends_at",
       formatSecondsClock(BATTLE_DURATION_MS - current.effectEndMs),
@@ -717,6 +797,12 @@ function StatusCard(props: {
     detail = [
       `${t("order_queued")} · ${t("order_starts_in", formatSecondsClock(upcoming.prepStartMs - elapsed))}`,
     ];
+    const upcomingActivation = activationRemainingMs(upcoming);
+    if (upcomingActivation !== null) {
+      detail.push(
+        t("order_activates_at", formatSecondsClock(upcomingActivation)),
+      );
+    }
   } else {
     name = t("order_current_none");
     detail = [];
@@ -767,7 +853,16 @@ function StatusCard(props: {
           {detail.map((line, i) => (
             <div
               key={i}
-              style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 1 }}
+              style={{
+                fontSize: 12,
+                color: "var(--text-muted)",
+                marginTop: 1,
+                // One visual line per entry — a wrapped detail line would
+                // grow the card row and shift the timeline below it.
+                whiteSpace: "nowrap",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+              }}
             >
               {line}
             </div>
@@ -797,7 +892,7 @@ function StatusCard(props: {
                 borderRadius: 6,
                 border: `1px solid ${accent}`,
                 background: "var(--panel-2)",
-                boxShadow: "0 1px 4px rgba(0,0,0,0.3)",
+                boxShadow: "var(--shadow-thumb)",
               }}
             />
           ))}
@@ -878,7 +973,7 @@ function Palette(props: {
       : `${info.prepareS}s`;
     const base = `${info.nameJa} 〔${timing}〕 ${info.effectJa}`;
     return isBlocked(info.id)
-      ? `⛔ ${t("order_blocked_hint")} — ${base}`
+      ? `⛔ ${t("order_blocked_hint")} · ${base}`
       : base;
   })();
 

@@ -365,7 +365,7 @@ private struct MacOverlayContentView: View {
     private func offsetLabel(_ text: String, scale s: CGFloat) -> some View {
         Text(text)
             .font(FontLoader.timerFont(size: 22 * s))
-            .foregroundStyle(Color(red: 0.61, green: 0.69, blue: 0.83))
+            .foregroundStyle(GlassPalette.offsetReadout)
             .monospacedDigit()
             .kerning(1 * s)
             .fixedSize()

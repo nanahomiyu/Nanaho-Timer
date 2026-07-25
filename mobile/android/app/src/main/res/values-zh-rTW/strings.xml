@@ -45,6 +45,7 @@
     <string name="calibration_hint">以毫秒微調顯示時間以符合你的裝置。預設情況下無需更改。</string>
     <string name="calibration_sync_hint">提示：若你的動作總是比隊友慢，可稍微調高此數值；若總是比隊友快，可稍微調低。</string>
     <string name="calibration_reset">重設為 0</string>
+    <string name="display_section_title">顯示</string>
     <string name="frame_rate_label">畫面更新率</string>
     <string name="frame_rate_hint">限制懸浮計時器的重繪頻率。「流暢」會跟隨螢幕；較低的更新率可節省電量。</string>
     <string name="frame_rate_smooth">流暢</string>
@@ -67,4 +68,8 @@
     <string name="overlay_scale_label">計時器尺寸</string>
     <string name="overlay_scale_value">%1$d%%</string>
     <string name="overlay_scale_hint">調整懸浮計時器大小。100% 為原始大小,拖動時運行中的懸浮計時器會即時縮放。</string>
+    <string name="overlay_permission_rationale_title">允許顯示在其他應用程式上層</string>
+    <string name="overlay_permission_rationale_body">懸浮計時器需要 Android 的「顯示在其他應用程式上層」權限才能覆蓋在遊戲畫面上。系統將帶你前往設定頁面,允許後返回本應用,計時器會自動啟動。</string>
+    <string name="overlay_permission_rationale_confirm">前往設定</string>
+    <string name="overlay_permission_rationale_cancel">暫時不要</string>
 </resources>

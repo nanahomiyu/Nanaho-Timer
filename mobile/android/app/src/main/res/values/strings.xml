@@ -2,7 +2,7 @@
     <string name="app_name">Nanaho Timer</string>
     <string name="app_title">Nanaho Timer</string>
     <string name="app_subtitle">Choose the daily battle start time once, then use the compact overlay or the full-screen timer.</string>
-    <string name="battle_time_label">Battle start time</string>
+    <string name="battle_time_label">Battle Start Time</string>
     <string name="battle_time_hint">Pick the time in three compact pickers.</string>
     <string name="battle_hour_label">Hour</string>
     <string name="battle_minute_label">Minute</string>
@@ -45,11 +45,12 @@
     <string name="calibration_hint">Nudges the displayed time by a few milliseconds to match your device. There is no need to change this by default.</string>
     <string name="calibration_sync_hint">Tip: if your actions land consistently later than your teammates\', increase this value slightly. If they land consistently earlier, decrease it slightly.</string>
     <string name="calibration_reset">Reset to 0</string>
+    <string name="display_section_title">Display</string>
     <string name="frame_rate_label">Frame Rate</string>
     <string name="frame_rate_hint">Caps how often the overlay redraws. Smooth follows your display; a lower rate saves power.</string>
     <string name="frame_rate_smooth">Smooth</string>
     <string name="frame_rate_value">%1$d fps</string>
-    <string name="show_ms_label">Show milliseconds</string>
+    <string name="show_ms_label">Show Milliseconds</string>
     <string name="show_ms_hint">Shows the centiseconds field (MM:SS:CC). Turn off for a compact MM:SS readout.</string>
     <string name="region_label">Sync Region</string>
     <string name="region_hint">Region picks the closest time servers. Change it only if auto-detection is wrong.</string>
@@ -67,4 +68,8 @@
     <string name="overlay_scale_label">Timer Size</string>
     <string name="overlay_scale_value">%1$d%%</string>
     <string name="overlay_scale_hint">Scales the floating overlay timer. 100% is the classic size; dragging resizes a running overlay live.</string>
+    <string name="overlay_permission_rationale_title">Allow display over other apps</string>
+    <string name="overlay_permission_rationale_body">The floating timer draws over your game, which needs Android\'s \"Display over other apps\" permission. You\'ll be taken to system settings; after allowing it, return here and the timer starts automatically.</string>
+    <string name="overlay_permission_rationale_confirm">Open Settings</string>
+    <string name="overlay_permission_rationale_cancel">Not now</string>
 </resources>

@@ -31,7 +31,7 @@ Open it from the **Order Tracker** button on the setup screen, or the
   [windows-webview-architecture.md](windows-webview-architecture.md)):
   a newly clicked order **enqueues at the end** of its side's queue
   (one order per side at a time), never inserting ahead of an order
-  already scheduled later. Drag a bar to reorder — the model is two
+  already scheduled later. Drag a bar to reorder — the model is three
   simple regimes:
     - **Drop into empty space → it stays exactly where you release it**
       and nothing else moves. A bar is valid anywhere its prep-start is
@@ -39,21 +39,30 @@ Open it from the **Order Tracker** button on the setup screen, or the
       the end (its label stays on-screen even if the bar is a short sliver).
     - **Drop on top of another → a true swap.** You drag a bar visibly
       **on top of** its neighbour; it swaps only once it covers about
-      **half** of that neighbour (less sensitive — a small overlap snaps
-      back, nothing moves). Swapped orders **exchange in place** (they don't
-      drift down the timeline), it only swaps with the **adjacent** order you
-      dragged past (dragging the bottom bar up swaps it with the middle,
-      never the top), and dragging to the very top or bottom reaches it
-      whatever the bar lengths are. **Unrelated orders keep their original
+      **half** of that neighbour. Swapped orders **exchange in place** (they
+      don't drift down the timeline), it only swaps with the **adjacent**
+      order you dragged past (dragging the bottom bar up swaps it with the
+      middle, never the top), and dragging to the very top or bottom reaches
+      it whatever the bar lengths are. **Unrelated orders keep their original
       positions and gaps** — only the dragged order and the crossed
       neighbours rotate. One order per side is still enforced (no overlaps).
+    - **Drop overlapping another by less than half → docks flush against
+      it.** The dragged bar lands back-to-back with the overlapped bar on
+      the side you approached from — overlap its head and you end exactly
+      at its start; overlap its tail and you start exactly at its end. Only
+      the dragged bar moves; if no in-bounds, collision-free flush spot
+      exists it returns to its original slot.
     - You see the result **live while dragging**: the dragged bar floats at
       the cursor on top, the neighbour **slides** into its swapped slot, and
       on release the dragged bar eases into its final spot.
 
   Select a bar and press **↑ / ↓** to nudge it ±1 second — a ruler chip
   shows the target time as you nudge (the exact precision a pixel-limited
-  drag can't hit on every monitor).
+  drag can't hit on every monitor). While dragging or nudging, a second
+  **outlined ruler chip** at the prep→effect boundary reads the order's
+  **activation time** - the number the player is actually tuning; it
+  stacks just below the start chip when the prepare segment is too short
+  for both to sit on their own boundaries.
 
 ## Game rules modelled (`core/orders.py`)
 
@@ -139,17 +148,29 @@ session state in `src/allb_timer/webui/orders_service.py`.
   order's activation time mid-battle. The rAF render loop keeps ticking
   behind the modal.
 * Per-side live **status cards** always show the running order, its
-  phase countdown, and the battle-clock moment it ends. 戦術加速の陣 /
-  定めの時辰儀 show TacticsIconM082/M121 indicator icons on the
-  benefiting side's status card from prep end until the next order
-  consumes the effect.
+  phase countdown, and the battle-clock moment it ends. While an order
+  is still casting (and for the queued "Next" order) the card also pins
+  the battle-clock **activation moment** (`order_activates_at`) - the
+  fixed target players micro-adjust against. While casting it is
+  **appended to the countdown line** (not a third line): the card is
+  sized for name + two detail lines, and a third line grew the card row
+  and pushed the timeline down whenever an order was casting. Detail
+  lines are nowrap+ellipsis for the same reason. The reading is skipped
+  when the 2:00 cap lands mid-prepare (the order ends without firing).
+  戦術加速の陣 / 定めの時辰儀 show TacticsIconM082/M121 indicator icons
+  on the benefiting side's status card from prep end until the next
+  order consumes the effect.
 * `Timeline.tsx` — a `<canvas>` rendering the mirrored columns (自軍 left,
   敵軍 right) around a central remaining-time ruler; time flows top →
   bottom. Per order: prepare segment (muted) above effect segment (side
   accent), fire-marker diamond for instant/modifier orders, a bright
-  outline around the currently running order, an `ends at M:SS left`
-  stamp at the bar end, the amber dashed 2:00 cutoff, and a "now" line
-  with a remaining-time chip sweeping down the ruler. Badges: `⚡`
+  outline around the currently running order, an accent-coloured
+  `activates at M:SS left` stamp at the prep→effect boundary (drawn
+  until the order fires; slides below the name block when the prepare
+  segment is short, and skipped when the 2:00 cap lands mid-prepare),
+  an `ends at M:SS left` stamp at the bar end, the amber dashed 2:00
+  cutoff, and a "now" line with a remaining-time chip sweeping down the
+  ruler. Badges: `⚡`
   prep-reduced, `✂` effect-reduced, `✕2:00` two-minute-capped. The
   canvas backing store is **supersampled to ≥ 2× CSS px** so small/CJK
   labels stay crisp at 1080p / 100 %. Timeline bars are draggable

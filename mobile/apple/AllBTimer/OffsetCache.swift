@@ -63,13 +63,12 @@ enum OffsetCacheStore {
         // impossible (1970-01-01) and would be discarded as stale anyway.
         guard defaults.object(forKey: wallclockKey) != nil else { return nil }
         // Read the wallclock as Double and cast to Int64. Old installs
-        // (pre-Batch-6) wrote this via the ``set(_: Any?, forKey:)``
-        // overload boxing an Int64 into NSNumber; ``double(forKey:)``
-        // reads that NSNumber's ``doubleValue``, which round-trips
-        // exactly because Unix-epoch milliseconds (~1.7e12 today) fit
-        // in Double's 2^53 mantissa with ~3 orders of magnitude of
-        // headroom. New installs (post-Batch-6) write Double directly,
-        // matching the Python schema. Guard against a manually-edited
+        // wrote this via the ``set(_: Any?, forKey:)`` overload boxing
+        // an Int64 into NSNumber; ``double(forKey:)`` reads that
+        // NSNumber's ``doubleValue``, which round-trips exactly because
+        // Unix-epoch milliseconds (~1.7e12 today) fit in Double's 2^53
+        // mantissa with ~3 orders of magnitude of headroom. New installs
+        // write Double directly, matching the Python schema. Guard against a manually-edited
         // or otherwise-corrupted UserDefaults value before truncating
         // — a non-finite or negative value would silently produce a
         // bogus timestamp that ``isFresh`` could not distinguish from

@@ -162,7 +162,7 @@ desktop, mirroring Windows).
 ## GitHub Actions Build
 
 The repo includes a single GitHub Actions workflow template,
-`.github/workflows/ios-build.yml`, that builds **both** the iOS and macOS
+`.github/workflows/apple-build.yml`, that builds **both** the iOS and macOS
 apps. It is **manual-only** (`workflow_dispatch`) - it does not trigger
 automatically on push. Fork the repo, enable Actions in your fork's
 **Settings -> Actions -> General** page, then run it via the **Actions**
@@ -234,10 +234,53 @@ four locales.
 
 `ThemeManager.shared` keeps the chosen mode (`light` / `dark` / `system`)
 in `UserDefaults` under `NanahoTimer.theme`. The top-right sun / moon /
-half-circle button rewrites it; SwiftUI applies the resolved
-`preferredColorScheme` to the entire view tree. Background gradients,
-card colours, and pill colours all branch on the resolved `isDark` so
-both modes look intentional. Default is `system`.
+half-circle button rewrites it. Background gradients, card colours, and
+pill colours all branch on the resolved `isDark` so both modes look
+intentional. Default is `system`.
+
+How the override is applied differs per OS:
+
+- **iOS**: SwiftUI applies the resolved `preferredColorScheme` to the
+  entire view tree (`system` passes `nil` to defer to the OS).
+  `applyUIKitAppearance()` additionally sets `overrideUserInterfaceStyle`
+  on every connected window and recursively `setNeedsDisplay`s its view
+  tree, one runloop turn deferred, so UIKit-drawn chrome repaints in the
+  same pass. `preferredColorScheme` is kept on iOS - it covers future
+  presentations declaratively.
+- **Glass surfaces need identity rebuilds (both OSes)**: Liquid Glass
+  resolves its light/dark rendering when the effect is CREATED and does
+  not re-tint an existing effect on a theme flip - environment changes,
+  trait swaps, and view-level dirty marking all leave it stale. Every
+  glass/material surface therefore routes through `GlassCardModifier` or
+  `AdaptiveGlassShapeModifier`, which append
+  `.id(themeRebuildKey(isDark:colorScheme:))` - keyed on BOTH the in-app
+  override (flips immediately) and the resolved environment scheme
+  (settles authoritatively) so a rebuild can never capture a stale trait
+  state. `AdaptiveGlassGroup` requires `isDark` and applies the same key
+  to the container: a `GlassEffectContainer` owns the merged rendering of
+  its children, so rebuilding the children alone leaves grouped glass
+  updating lazily. No glass subtree holds local `@State`, so the identity
+  reset is free; keep it that way when adding state or new glass
+  surfaces.
+- **macOS**: `ThemeManager` sets `NSApplication.shared.appearance`
+  (`.aqua` / `.darkAqua` / `nil`) in `init` and on every `setMode`, and
+  `preferredColorScheme` returns `nil` unconditionally. On macOS,
+  `preferredColorScheme` only *requests* a window appearance and the
+  window's `effectiveAppearance` re-resolves lazily: AppKit-backed
+  backdrops (material / Liquid Glass cards) could keep a stale
+  appearance after a dark-to-light switch until that view happened to
+  redraw, and switching back to `system` did not take effect until the
+  window lost and regained key status. The app-level `NSAppearance`
+  override re-resolves every window (setup + floating overlay `NSPanel`)
+  in one pass - the macOS analogue of Android's
+  `AppCompatDelegate.setDefaultNightMode`. The apply is deferred one
+  runloop turn (`Task { @MainActor in ... }` - `setMode` runs inside a
+  SwiftUI update and a mid-update swap can leave part of the hierarchy on
+  the old appearance) and then explicitly marks every window's view tree
+  `needsDisplay`: appearance-sensitive backdrops resolve their colors at
+  draw time, so a fully static view can keep a stale rendering until
+  something forces a display pass. Keep `preferredColorScheme` `nil` on
+  macOS; the two mechanisms racing is what caused the stale surfaces.
 
 The declared locales in `Info.plist`:
 

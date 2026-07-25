@@ -2,13 +2,16 @@
 "current_timezone" = "現在のタイムゾーン";
 "synced_local_time" = "同期後のローカル時刻";
 "battle_start" = "戦闘開始時刻";
-"pip_frame_rate" = "PiP フレームレート";
+"pip_frame_rate" = "フレームレート";
 "show_ms_label" = "ミリ秒を表示";
 "show_ms_hint" = "センチ秒フィールド（MM:SS:CC）を表示します。オフにするとコンパクトな MM:SS 表示になります。";
+"fullscreen_timer_a11y" = "バトルタイマー";
+"fullscreen_dismiss_hint" = "ダブルタップで終了";
+"display_section_title" = "表示";
 "picker_hour" = "時";
 "picker_minute" = "分";
 "picker_meridiem" = "午前/午後";
-"start_pip" = "PiP タイマーを開始";
+"start_pip" = "フローティングタイマーを開始";
 "open_fullscreen" = "フルスクリーンタイマーを開く";
 "resync" = "再同期";
 "status_searching_body" = "時刻ソースを探索中です。タイマーは先に開始でき、後から自動で収束します。";
@@ -37,6 +40,7 @@
 "offset_two_label" = "オフセット 2 (ms)";
 "offset_placeholder" = "例: 8000";
 "offset_invalid" = "オフセットは -3,600,000 〜 3,600,000 の整数ミリ秒で指定してください。";
+"invalid_battle_time" = "有効な戦闘開始時刻を選んでください(例:08:00 PM)。";
 "calibration_label" = "手動キャリブレーション";
 "calibration_unit" = "ms";
 "calibration_hint" = "表示時刻を数ミリ秒単位で端末に合わせて微調整します。通常は変更する必要はありません。";
@@ -74,7 +78,7 @@
 // macOS 専用:オーバーレイが iOS の PiP／フルスクリーン画面を置き換えます。
 "start_overlay" = "オーバーレイを開始";
 "stop_overlay" = "オーバーレイを停止";
-"overlay_frame_rate" = "オーバーレイのフレームレート";
+"overlay_frame_rate" = "フレームレート";
 "mac_subtitle" = "毎日のバトル開始時刻を一度設定すれば、常に最前面に浮かぶオーバーレイをゲームの上に表示できます。";
 "mac_footer_hint" = "オーバーレイはフルスクリーンのゲームやすべてのスペースの最前面に表示されます。自由にドラッグでき、「オーバーレイを停止」で元に戻せます。";
 "overlay_size_label" = "オーバーレイのサイズ";

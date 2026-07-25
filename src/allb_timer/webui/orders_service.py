@@ -68,11 +68,21 @@ def _layout_anchored(
       were. The new order comes from a **half-overlap leading-edge** rule: the
       dragged order moves *above* a neighbour only once its **top** edge rises
       past that neighbour's centre, and *below* a neighbour only once its
-      **bottom** edge sinks past that neighbour's centre. So a drag covering
-       less than half of a neighbour snaps cleanly back (nothing moves —
-       far less sensitive than an edge-touch rule); dragging the bottom order up
-      past the middle swaps it with the **middle**, never the top; and dragging
-      to the very top / bottom reaches it regardless of the orders' lengths.
+      **bottom** edge sinks past that neighbour's centre. Dragging the bottom
+      order up past the middle swaps it with the **middle**, never the top;
+      dragging to the very top / bottom reaches it regardless of the orders'
+      lengths.
+    * **Dock (magnetic snap)** — it overlaps a neighbour but crossed no
+      centre: the dragged order docks **flush against** the most-overlapped
+      neighbour on the side the ordering already dictates (still below an
+      originally-above neighbour → starts at its end; still above an
+      originally-below neighbour → ends at its start). Only the dragged order
+      moves — a sub-half overlap docks instead of snapping back so a drop
+      reads as an easy back-to-back placement rather than a rejection, with
+      no need for pixel-precise aiming. If no overlapped neighbour admits a
+      dock that stays inside ``[0, BATTLE]`` without touching a third order,
+      the drag still snaps back (the result must never overlap and never
+      shove bystanders).
     """
     starts = [w[0] for w in windows]
     lengths = [w[1] for w in windows]
@@ -120,8 +130,42 @@ def _layout_anchored(
     changed_after = [i for i in after if starts[i] < orig]     # was above → now below
 
     if not changed_before and not changed_after:
-        # Overlap but no neighbour crossed (less than half) → snap back.
-        # Nothing moves; the dragged order returns to its original slot.
+        # Overlap but no neighbour crossed (less than half) → dock flush
+        # against the most-overlapped neighbour on the side the ordering
+        # already dictates. Only the dragged order moves; if no overlapped
+        # neighbour admits an in-bounds, collision-free dock, snap back.
+        overlapped = sorted(
+            (
+                i
+                for i in range(n)
+                if i != dragged_index
+                and starts[i] < drag_end
+                and anchor < starts[i] + lengths[i]
+            ),
+            key=lambda i: (
+                -(
+                    min(drag_end, starts[i] + lengths[i])
+                    - max(anchor, starts[i])
+                ),
+                starts[i],
+            ),
+        )
+        for i in overlapped:
+            docked = (
+                starts[i] + lengths[i] if starts[i] < orig else starts[i] - len_x
+            )
+            if docked < 0 or docked > BATTLE_DURATION_MS:
+                continue
+            docked_end = docked + len_x
+            collides = any(
+                j != dragged_index
+                and starts[j] < docked_end
+                and docked < starts[j] + lengths[j]
+                for j in range(n)
+            )
+            if not collides:
+                out[dragged_index] = docked
+                return out
         return out
 
     # The chain is the dragged order + all crossed neighbours, ordered top to

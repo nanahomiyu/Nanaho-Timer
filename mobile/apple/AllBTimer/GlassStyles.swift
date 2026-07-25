@@ -15,16 +15,40 @@ enum GlassPalette {
     static let accent = Color(red: 0.25, green: 0.52, blue: 1.0)
     static let accentDeep = Color(red: 0.13, green: 0.36, blue: 0.92)
 
+    /// The muted blue-grey shared by every offset readout (PiP card via
+    /// ``PiPCardLayout.offsetReadoutColor``, fullscreen corners, PiP sheet
+    /// preview, macOS overlay). One definition — the value used to live as
+    /// four separate literals that could drift.
+    static let offsetReadout = Color(red: 0.61, green: 0.69, blue: 0.83)
+
     static func titleColor(isDark: Bool) -> Color {
         isDark
             ? Color(red: 0.93, green: 0.95, blue: 1.0)
             : Color(red: 0.08, green: 0.11, blue: 0.18)
     }
 
-    static func bodyColor(isDark: Bool) -> Color {
-        isDark
+    /// Muted body ink. `increasedContrast` (the user's Increase Contrast
+    /// accessibility setting) pushes it toward the title ink so secondary
+    /// copy stays readable over glass.
+    static func bodyColor(isDark: Bool, increasedContrast: Bool = false) -> Color {
+        if increasedContrast {
+            return isDark
+                ? Color(red: 0.86, green: 0.90, blue: 0.98)
+                : Color(red: 0.16, green: 0.20, blue: 0.30)
+        }
+        return isDark
             ? Color(red: 0.71, green: 0.78, blue: 0.90)
             : Color(red: 0.33, green: 0.38, blue: 0.50)
+    }
+
+    /// Hairline card divider; near-invisible by design, so Increase
+    /// Contrast strengthens it sharply (0.06-0.08 opacity is exactly the
+    /// kind of boundary that setting exists to rescue).
+    static func divider(isDark: Bool, increasedContrast: Bool = false) -> Color {
+        if increasedContrast {
+            return isDark ? Color.white.opacity(0.30) : Color.black.opacity(0.26)
+        }
+        return isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.06)
     }
 
     /// Hairline gradient stroke that sells the "lit edge" glass look —
@@ -44,8 +68,11 @@ enum GlassPalette {
         isDark ? Color.white.opacity(0.06) : Color.white.opacity(0.55)
     }
 
-    static func fieldStroke(isDark: Bool) -> Color {
-        isDark ? Color.white.opacity(0.12) : Color.black.opacity(0.08)
+    static func fieldStroke(isDark: Bool, increasedContrast: Bool = false) -> Color {
+        if increasedContrast {
+            return isDark ? Color.white.opacity(0.38) : Color.black.opacity(0.32)
+        }
+        return isDark ? Color.white.opacity(0.12) : Color.black.opacity(0.08)
     }
 }
 
@@ -58,35 +85,73 @@ enum GlassPalette {
 struct GlassCardModifier: ViewModifier {
     var cornerRadius: CGFloat = 22
     let isDark: Bool
+    // Increase Contrast: the fallback material card's boundary is only its
+    // lit gradient edge, which washes out exactly for the users this
+    // setting serves — swap it for a solid strong stroke.
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+    @Environment(\.colorScheme) private var colorScheme
 
     private var shape: RoundedRectangle {
         RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
     }
 
-    // ViewModifier.body is NOT implicitly @ViewBuilder (only View.body is),
-    // so the if #available branches returning different concrete types need
-    // the attribute explicitly or the `some View` return fails to compile.
-    @ViewBuilder
+    // The if #available branches return different concrete types; the
+    // enclosing Group supplies the @ViewBuilder context (ViewModifier.body
+    // is not implicitly a builder) and gives the shared `.id` one anchor.
     func body(content: Content) -> some View {
-        if #available(iOS 26, macOS 26, *) {
-            content
-                .glassEffect(.regular, in: shape)
-                .shadow(
-                    color: Color.black.opacity(isDark ? 0.35 : 0.10),
-                    radius: 18,
-                    y: 10,
-                )
-        } else {
-            content
-                .background(.ultraThinMaterial, in: shape)
-                .overlay(shape.strokeBorder(GlassPalette.edge(isDark: isDark), lineWidth: 1))
-                .shadow(
-                    color: Color.black.opacity(isDark ? 0.35 : 0.10),
-                    radius: 18,
-                    y: 10,
-                )
+        Group {
+            if #available(iOS 26, macOS 26, *) {
+                content
+                    .glassEffect(.regular, in: shape)
+                    .shadow(
+                        color: Color.black.opacity(isDark ? 0.35 : 0.10),
+                        radius: 18,
+                        y: 10,
+                    )
+            } else if colorSchemeContrast == .increased {
+                content
+                    .background(.ultraThinMaterial, in: shape)
+                    .overlay(
+                        shape.strokeBorder(
+                            GlassPalette.fieldStroke(isDark: isDark, increasedContrast: true),
+                            lineWidth: 1,
+                        ),
+                    )
+                    .shadow(
+                        color: Color.black.opacity(isDark ? 0.35 : 0.10),
+                        radius: 18,
+                        y: 10,
+                    )
+            } else {
+                content
+                    .background(.ultraThinMaterial, in: shape)
+                    .overlay(shape.strokeBorder(GlassPalette.edge(isDark: isDark), lineWidth: 1))
+                    .shadow(
+                        color: Color.black.opacity(isDark ? 0.35 : 0.10),
+                        radius: 18,
+                        y: 10,
+                    )
+            }
         }
+        // Liquid Glass resolves its light/dark rendering when the effect is
+        // CREATED and does not re-tint an existing effect when the theme
+        // flips - environment changes, trait swaps, and view-level dirty
+        // marking all leave it stale (a fully static card only refreshed
+        // once a content change happened to recreate it). Keying identity on
+        // the theme forces SwiftUI to rebuild the effect the moment either
+        // the in-app override (isDark) or the resolved environment scheme
+        // changes, so every glass surface repaints in the same render pass.
+        // No glass subtree holds local @State, so the reset is free.
+        .id(themeRebuildKey(isDark: isDark, colorScheme: colorScheme))
     }
+}
+
+/// Shared identity key for every glass/material surface: recreate when the
+/// in-app override flips (immediate) and again when the resolved environment
+/// scheme settles (authoritative), so a rebuild can never capture a stale
+/// trait state.
+func themeRebuildKey(isDark: Bool, colorScheme: ColorScheme) -> String {
+    "\(isDark ? "d" : "l")-\(colorScheme == .dark ? "d" : "l")"
 }
 
 extension View {
@@ -96,13 +161,28 @@ extension View {
 }
 
 /// Springy pressed state so the custom buttons feel physical instead of
-/// the dead `.plain` default.
+/// the dead `.plain` default. Honours Reduce Motion: the press still dims
+/// (state feedback) but the scale spring is dropped.
 struct PressableButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? 0.97 : 1.0)
-            .opacity(configuration.isPressed ? 0.88 : 1.0)
-            .animation(.spring(response: 0.25, dampingFraction: 0.75), value: configuration.isPressed)
+        PressableBody(configuration: configuration)
+    }
+
+    // @Environment needs a View context to resolve; ButtonStyle itself is
+    // not a DynamicProperty host across all supported OS versions.
+    private struct PressableBody: View {
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+        let configuration: Configuration
+
+        var body: some View {
+            configuration.label
+                .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1.0)
+                .opacity(configuration.isPressed ? 0.88 : 1.0)
+                .animation(
+                    reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.75),
+                    value: configuration.isPressed,
+                )
+        }
     }
 }
 

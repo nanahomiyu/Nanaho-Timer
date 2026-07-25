@@ -12,10 +12,9 @@ import UIKit
 /// iOS's AVPictureInPictureController can display it as a floating card
 /// outside the app.
 ///
-/// Simplified: the controller no longer owns a
-/// `SessionManifest`. The caller provides a closure that returns the
-/// current timer text (from the single-source-of-truth
-/// `SharedRemoteClock`), and the controller re-renders on every tick.
+/// The caller provides a closure that returns the current timer text
+/// (from the single-source-of-truth `SharedRemoteClock`), and the
+/// controller re-renders on every tick.
 ///
 /// Picture-in-Picture requires:
 ///   - `UIBackgroundModes` including `audio` in the target's Info.plist.

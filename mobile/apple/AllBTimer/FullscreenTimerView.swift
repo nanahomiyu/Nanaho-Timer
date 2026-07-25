@@ -29,8 +29,21 @@ struct FullscreenTimerView: View {
     /// sync contract.
     @State private var liveTimeZoneId: String
     @State private var timeline: SessionTimeline
+    /// Transient discoverability aid: the dismiss gesture (double-tap /
+    /// drag) had no on-screen affordance at all. The hint fades out after
+    /// a few seconds so the steady-state surface stays timer-only.
+    @State private var showDismissHint = true
 
     @ObservedObject private var remote = SharedRemoteClock.shared
+    // Self-supplied singleton, NOT ``@EnvironmentObject``: the
+    // ``.fullScreenCover`` presents a NEW hierarchy that does not inherit
+    // the ``.environmentObject(localization)`` ContentView injects inside
+    // its own modifier chain, so an ``@EnvironmentObject`` here has no
+    // store and fatal-errors the instant the cover's body is evaluated.
+    // ``PiPTimerSheet`` uses the same self-supplied pattern for the same
+    // reason - every presented root must.
+    @StateObject private var localization = LocalizationManager.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// iPhone vs iPad split. ``horizontalSizeClass`` is unreliable here
     /// because iPhone Pro / Pro Max in landscape report
@@ -84,13 +97,25 @@ struct FullscreenTimerView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
                 .padding(.horizontal, isPhone ? 12 : 24)
-                .accessibilityLabel("Battle timer")
+                .accessibilityLabel(localization.t("fullscreen_timer_a11y"))
 
             if !offsetsMs.isEmpty {
                 offsetCorners
             }
+
+            if showDismissHint {
+                dismissHint
+            }
         }
         .contentShape(Rectangle())
+        .task {
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            if reduceMotion {
+                showDismissHint = false
+            } else {
+                withAnimation(.easeOut(duration: 0.6)) { showDismissHint = false }
+            }
+        }
         .onTapGesture(count: 2, perform: onDismiss)
         .gesture(
             DragGesture(minimumDistance: 40)
@@ -115,6 +140,23 @@ struct FullscreenTimerView: View {
         return timeline.formatRemaining(nowUtcMs: remote.nowUtcMs, showCentiseconds: showMs)
     }
 
+    // Hoisted: this view observes the 100 Hz clock, so `body` (and this
+    // property while the hint shows) re-evaluates per tick — rebuilding
+    // the Font each time is avoidable churn.
+    private static let dismissHintFont = FontLoader.uiFont(size: 13, weight: .semibold)
+
+    private var dismissHint: some View {
+        VStack {
+            Spacer()
+            Text(localization.t("fullscreen_dismiss_hint"))
+                .font(Self.dismissHintFont)
+                .foregroundStyle(Color.white.opacity(0.55))
+                .padding(.bottom, isPhone ? 10 : 18)
+        }
+        .allowsHitTesting(false)
+        .transition(.opacity)
+    }
+
     private var offsetCorners: some View {
         // ``offsetsMs`` is at most two entries by construction (the model
         // sanitises before presentation). Index 0 → bottom-leading,
@@ -131,7 +173,7 @@ struct FullscreenTimerView: View {
                 if let firstOffset = offsetsMs.first {
                     Text(timeline.formatOffsetSeconds(nowUtcMs: remote.nowUtcMs, offsetMs: firstOffset))
                         .font(FontLoader.timerFont(size: offsetSize))
-                        .foregroundStyle(Color(red: 0.61, green: 0.69, blue: 0.83))
+                        .foregroundStyle(GlassPalette.offsetReadout)
                         .monospacedDigit()
                         .kerning(offsetKerning)
                 }
@@ -139,7 +181,7 @@ struct FullscreenTimerView: View {
                 if offsetsMs.count >= 2 {
                     Text(timeline.formatOffsetSeconds(nowUtcMs: remote.nowUtcMs, offsetMs: offsetsMs[1]))
                         .font(FontLoader.timerFont(size: offsetSize))
-                        .foregroundStyle(Color(red: 0.61, green: 0.69, blue: 0.83))
+                        .foregroundStyle(GlassPalette.offsetReadout)
                         .monospacedDigit()
                         .kerning(offsetKerning)
                 }

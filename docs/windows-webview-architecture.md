@@ -371,8 +371,8 @@ locale (proper nouns); only chrome is localised.
 ### Toolchain
 
 The frontend toolchain uses Vite 8 (Rolldown bundler + Oxc transformer;
-**no esbuild in the dependency tree**), React 19, Vitest 4, and
-TypeScript 5.9. Toolchain-specific requirements:
+**no esbuild in the dependency tree**), React 19, and TypeScript 5.9.
+Toolchain-specific requirements:
 
 - **`build.rolldownOptions`** replaces the old `build.rollupOptions` key in
   `ui/vite.config.ts` (the multi-page `input` map is unchanged). Vite 8

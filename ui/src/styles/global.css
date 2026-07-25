@@ -57,10 +57,12 @@ body {
   background-clip: padding-box;
 }
 
+/* Keyboard-focus ring only — no border-radius override here: forcing 8px
+ * visibly reshaped pill switches (999px) and 10px buttons on focus. The
+ * outline follows each element's own radius in Chromium. */
 :focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
-  border-radius: var(--radius-sm);
 }
 
 /* -- shared component primitives ------------------------------------- */
@@ -124,7 +126,7 @@ body {
 
 .btn-danger {
   background: var(--danger);
-  color: #fff;
+  color: var(--accent-text);
 }
 .btn-danger:hover:not(:disabled) {
   background: var(--danger-hover);
@@ -134,6 +136,39 @@ body {
   width: 38px;
   padding: 0;
   font-size: 16px;
+}
+
+/* Flush (chrome-less) button that still answers hover/press — used by
+ * disclosure rows so a full-width clickable region reads as clickable. */
+.btn-flush {
+  background: none;
+  border-color: transparent;
+}
+.btn-flush:hover {
+  background: var(--panel-hover);
+}
+
+/* Flat full-width disclosure row (manual calibration header). Deliberately
+ * NOT a .btn: a boxed button inside the card read as a box-in-a-box, and
+ * its hover fill overhung the card's content edges. The row aligns exactly
+ * with the slider + hint text below it; hover answers with color, not a
+ * panel. The global :focus-visible ring still applies for keyboard. */
+.disclosure-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 0;
+  margin: 0;
+  background: none;
+  border: none;
+  color: var(--text);
+  font-family: inherit;
+  cursor: pointer;
+  transition: color var(--duration-fast) var(--ease-out);
+}
+.disclosure-row:hover {
+  color: var(--accent);
 }
 
 .select {
@@ -157,6 +192,12 @@ body {
 .select:hover {
   border-color: var(--border-strong);
 }
+/* Accent border on any focus (mouse included) so selects and inputs answer
+ * focus identically; the global :focus-visible ring still layers on top for
+ * keyboard users instead of being suppressed. */
+.select:focus {
+  border-color: var(--accent);
+}
 
 .input {
   background: var(--panel-2);
@@ -178,10 +219,16 @@ body {
 }
 .input:focus {
   border-color: var(--accent);
-  outline: none;
 }
 .input:disabled {
   opacity: 0.45;
+}
+/* Invalid value: red border + red focus, paired with aria-invalid on the
+ * element so the state is announced, not just seen. */
+.input-error,
+.input-error:hover,
+.input-error:focus {
+  border-color: var(--danger);
 }
 
 .caption {
@@ -245,11 +292,17 @@ body {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--accent-text);
   transition: transform var(--duration-normal) var(--ease-out);
+}
+.switch:hover {
+  background: var(--text-faint);
 }
 .switch[aria-checked="true"] {
   background: var(--accent);
+}
+.switch[aria-checked="true"]:hover {
+  background: var(--accent-hover);
 }
 .switch[aria-checked="true"]::after {
   transform: translateX(20px);
@@ -259,10 +312,10 @@ body {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(5, 8, 14, 0.55);
+  background: var(--scrim);
   display: grid;
   place-items: center;
-  z-index: 50;
+  z-index: var(--z-modal);
   animation: fade-in var(--duration-fast) var(--ease-out);
 }
 .modal {
@@ -272,6 +325,10 @@ body {
   box-shadow: var(--shadow-pop);
   padding: 22px 24px;
   max-width: 400px;
+  /* A long CJK body on a tiny window must scroll inside the dialog, not
+   * overflow the viewport. */
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
   animation: pop-in var(--duration-normal) var(--ease-out);
 }
 
@@ -325,7 +382,10 @@ input.scale-slider-value:focus {
   font-weight: 700;
   color: var(--accent);
 }
-.scale-slider input[type="range"] {
+/* Shared styled range track/thumb — every slider in the app (timer-size
+ * ScaleSlider AND the calibration slider) uses `input.range` so same-purpose
+ * controls never look different in the same window. */
+input.range {
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
@@ -335,12 +395,12 @@ input.scale-slider-value:focus {
   cursor: pointer;
   display: block;
 }
-.scale-slider input[type="range"]::-webkit-slider-runnable-track {
+input.range::-webkit-slider-runnable-track {
   height: 5px;
   border-radius: 3px;
   background: var(--border-strong);
 }
-.scale-slider input[type="range"]::-webkit-slider-thumb {
+input.range::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
   width: 16px;
@@ -349,10 +409,10 @@ input.scale-slider-value:focus {
   background: var(--accent);
   border: 2px solid var(--panel);
   margin-top: -5.5px;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--shadow-thumb);
   transition: transform var(--duration-fast) var(--ease-out);
 }
-.scale-slider input[type="range"]:active::-webkit-slider-thumb {
+input.range:active::-webkit-slider-thumb {
   transform: scale(1.12);
 }
 .scale-slider-ticks {
@@ -379,7 +439,7 @@ input.scale-slider-value:focus {
   top: 6px;
   left: 50%;
   transform: translateX(-50%);
-  font-size: 9px;
+  font-size: 10px;
   color: var(--text-faint);
   white-space: nowrap;
 }
@@ -412,7 +472,7 @@ input.scale-slider-value:focus {
   font: inherit;
   font-size: 13px;
   padding: 9px 10px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
   text-align: left;
 }
@@ -434,7 +494,7 @@ input.scale-slider-value:focus {
 /* context menu */
 .ctx-menu {
   position: fixed;
-  z-index: 60;
+  z-index: var(--z-menu);
   min-width: 180px;
   background: var(--panel);
   border: 1px solid var(--border);
@@ -454,11 +514,12 @@ input.scale-slider-value:focus {
   font: inherit;
   font-size: 13px;
   padding: 8px 10px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
   text-align: left;
 }
-.ctx-menu button:hover {
+.ctx-menu button:hover,
+.ctx-menu button:focus-visible {
   background: var(--panel-hover);
 }
 .ctx-menu hr {

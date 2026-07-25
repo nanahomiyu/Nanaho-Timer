@@ -15,17 +15,15 @@ import androidx.core.content.ContextCompat
  * progress bars, or sync badges. Anything informational belongs in the
  * setup Activity, not here.
  *
- * Geometry (April-2026 polish): the box is a solid (non-translucent)
- * rectangle. Padding around the digits was tightened to make the HUD
- * visually compact — the previous 16x8 dp left a noticeable air gap
- * around the text. New values are 8x3 dp.
+ * Geometry: the box is a solid (non-translucent) rectangle with tight
+ * 8x3 dp padding around the digits, so the HUD stays visually compact
+ * with no air gap around the text.
  *
-     * Fill (June-2026): the box is fully opaque (`overlay_box` carries the
-     * `FF` alpha byte). It is a near-black neutral `#0B0E15` (a navy tint
-     * `#121927` read as a translucent wash over bright in-game art rather
-     * than a solid plate); near-black maximises contrast with the white
-     * digits and the border was brightened so the panel edge stays crisp
-     * over any background.
+ * Fill: the box is fully opaque (`overlay_box` carries the `FF` alpha
+ * byte) and a near-black neutral `#0B0E15` — near-black maximises
+ * contrast with the white digits (a navy tint would read as a
+ * translucent wash over bright in-game art rather than a solid plate),
+ * and the bright border keeps the panel edge crisp over any background.
  *
  * Advanced-mode offset readouts: when one or two offsets are configured,
  * small "SS" readouts sit at the bottom corners. The view's root is a

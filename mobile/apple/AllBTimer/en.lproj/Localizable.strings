@@ -2,13 +2,16 @@
 "current_timezone" = "Current Timezone";
 "synced_local_time" = "Synced Local Time";
 "battle_start" = "Battle Start";
-"pip_frame_rate" = "PiP Frame Rate";
-"show_ms_label" = "Show milliseconds";
+"pip_frame_rate" = "Frame Rate";
+"show_ms_label" = "Show Milliseconds";
 "show_ms_hint" = "Shows the centiseconds field (MM:SS:CC). Turn off for a compact MM:SS readout.";
+"fullscreen_timer_a11y" = "Battle timer";
+"fullscreen_dismiss_hint" = "Double-tap to exit";
+"display_section_title" = "Display";
 "picker_hour" = "Hour";
 "picker_minute" = "Minute";
 "picker_meridiem" = "AM/PM";
-"start_pip" = "Start PiP Timer";
+"start_pip" = "Start Floating Timer";
 "open_fullscreen" = "Open Fullscreen Timer";
 "resync" = "Re-sync";
 "status_searching_body" = "Searching for a time source. The timer can still start now and will tighten automatically.";
@@ -37,6 +40,7 @@
 "offset_two_label" = "Offset 2 (ms)";
 "offset_placeholder" = "e.g. 8000";
 "offset_invalid" = "Offsets must be whole numbers between -3,600,000 and 3,600,000 ms.";
+"invalid_battle_time" = "Pick a valid battle start time like 08:00 PM.";
 "calibration_label" = "Manual Calibration";
 "calibration_unit" = "ms";
 "calibration_hint" = "Nudges the displayed time by a few milliseconds to match your device. There is no need to change this by default.";
@@ -57,7 +61,7 @@
 "region_global" = "Global / Other";
 "pip_sheet_title" = "Floating Timer";
 "pip_active_placeholder" = "The timer is now floating over your screen.";
-"pip_hint_ready" = "Start floating, then switch back to your game — the timer stays on top.";
+"pip_hint_ready" = "Start floating, then switch back to your game. The timer stays on top.";
 "pip_hint_active" = "Drag the floating card anywhere. Stop floating to bring it back here.";
 "pip_unsupported" = "Picture-in-Picture is not supported on this device.";
 "pip_size_title" = "PiP size";
@@ -74,7 +78,7 @@
 // macOS-only: the floating overlay replaces iOS PiP / the fullscreen surface.
 "start_overlay" = "Start Overlay";
 "stop_overlay" = "Stop Overlay";
-"overlay_frame_rate" = "Overlay Frame Rate";
+"overlay_frame_rate" = "Frame Rate";
 "mac_subtitle" = "Choose the daily battle start time once, then float the always-on-top overlay over your game.";
 "mac_footer_hint" = "The overlay floats on top of full-screen games and every Space. Drag it anywhere; click Stop Overlay to bring it back.";
 "overlay_size_label" = "Overlay Size";

@@ -19,6 +19,14 @@
   --duration-normal: 220ms;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 
+  /* semantic z-index scale — never use arbitrary literals */
+  --z-modal: 50;
+  --z-menu: 60;
+
+  /* theme-independent chrome bits */
+  --scrim: rgba(5, 8, 14, 0.55);
+  --shadow-thumb: 0 1px 4px rgba(0, 0, 0, 0.35);
+
   /* fixed timer-surface colours (platform-stable, theme-independent —
      the floating overlay box must look identical in both themes,
      matching Android/Apple) */
@@ -44,7 +52,9 @@
   --border-strong: #34405e;
   --text: #eef3fc;
   --text-muted: #93a1be;
-  --text-faint: #5a6680;
+  /* ≥4.5:1 on --panel — the old #5a6680 sat at ~2.9:1 and failed WCAG AA
+   * for the 11-12px captions/footer text it is used on. */
+  --text-faint: #7d88a0;
 
   --accent: #3b82f6;
   --accent-hover: #5694f8;
@@ -73,7 +83,7 @@
   --tl-now: #f8fbff;
   --tl-now-text: #0f141f;
   --tl-two-min: #f5a524;
-  --tl-empty: #5a6680;
+  --tl-empty: #7d88a0;
   --tl-label: #d5ddee;
   --tl-sub: #93a1be;
   --tl-prep-us: #3b5a8f;
@@ -96,7 +106,8 @@
   --border-strong: #c2cbde;
   --text: #16202f;
   --text-muted: #5b6880;
-  --text-faint: #94a0b8;
+  /* ≥4.5:1 on --panel (white) — the old #94a0b8 sat at ~2.6:1. */
+  --text-faint: #67748f;
 
   --accent: #2563eb;
   --accent-hover: #1d4fd7;
@@ -125,7 +136,7 @@
   --tl-now: #0f141f;
   --tl-now-text: #f8fbff;
   --tl-two-min: #c2410c;
-  --tl-empty: #94a0b8;
+  --tl-empty: #67748f;
   --tl-label: #1f2a40;
   --tl-sub: #5b6880;
   --tl-prep-us: #a8c4f0;

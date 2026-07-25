@@ -45,6 +45,7 @@
     <string name="calibration_hint">表示時刻を数ミリ秒単位で端末に合わせて微調整します。通常は変更する必要はありません。</string>
     <string name="calibration_sync_hint">ヒント：自分の行動が味方より常に遅い場合は、この値を少し大きくしてください。常に速い場合は、少し小さくしてください。</string>
     <string name="calibration_reset">0 にリセット</string>
+    <string name="display_section_title">表示</string>
     <string name="frame_rate_label">フレームレート</string>
     <string name="frame_rate_hint">オーバーレイの再描画頻度を制限します。「スムーズ」はディスプレイに従い、低い値は省電力になります。</string>
     <string name="frame_rate_smooth">スムーズ</string>
@@ -67,4 +68,8 @@
     <string name="overlay_scale_label">タイマーサイズ</string>
     <string name="overlay_scale_value">%1$d%%</string>
     <string name="overlay_scale_hint">フローティングタイマーの大きさを調整します。100% が標準サイズで、ドラッグ中は実行中のオーバーレイが即時に拡大縮小されます。</string>
+    <string name="overlay_permission_rationale_title">他のアプリの上に重ねて表示を許可</string>
+    <string name="overlay_permission_rationale_body">フローティングタイマーをゲーム画面の上に表示するには、Android の「他のアプリの上に重ねて表示」権限が必要です。設定画面に移動し、許可してからアプリに戻ると、タイマーは自動的に開始されます。</string>
+    <string name="overlay_permission_rationale_confirm">設定を開く</string>
+    <string name="overlay_permission_rationale_cancel">今はしない</string>
 </resources>

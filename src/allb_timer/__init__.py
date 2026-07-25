@@ -4,5 +4,5 @@ so internal imports stay stable — the user-facing product name is
 
 __all__ = ["__version__", "APP_NAME"]
 
-__version__ = "1.2.0"
+__version__ = "1.2.1"
 APP_NAME = "Nanaho Timer"

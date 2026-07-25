@@ -8,6 +8,10 @@
   via TimerTypefaces.timerTypeface(). fontFeatureSettings="tnum" keeps
   every digit at a fixed advance so the readout never jitters.
 
+  textSize 96sp is only the pre-fit fallback: FullscreenTimerActivity
+  scales the readout to fill the screen width (refitTimerText), matching
+  the iOS fullscreen surface, so the size here never survives first layout.
+
   Two corner labels for the advanced-mode offset readouts ("SS" only)
   sit at bottom-start and bottom-end. They stay invisible until the
   Activity calls `renderOffsets(...)`. Padding from the screen edges
@@ -27,6 +31,7 @@
         android:fontFeatureSettings="tnum"
         android:includeFontPadding="false"
         android:letterSpacing="0.04"
+        android:maxLines="1"
         android:text="15:00:00"
         android:textColor="@color/fullscreen_text"
         android:textSize="96sp"

@@ -45,10 +45,8 @@ object SharedRemoteClock {
     //
     // `displayLeadMs` below is whatever the user dialled in via the manual
     // calibration on the setup screen — default 0. (There is no
-    // emulator-specific default: the former hidden ~120 ms emulator
-    // compensation was removed as an unverified hand-picked constant; the
-    // manual calibration covers the same need on any device, emulator
-    // included.) Documented in docs/sync-architecture.md §8.
+    // emulator-specific default - the manual calibration covers every
+    // device, emulator included.) Documented in docs/sync-architecture.md §8.
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     // The render tick runs on its OWN dedicated thread, NOT the shared

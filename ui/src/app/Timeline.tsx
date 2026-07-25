@@ -1,8 +1,8 @@
 /**
- * Vertical mirrored timeline — canvas-drawn port of the Python phase
- * math. Time flows top (battle start, 15:00 remaining) to bottom (0:00)
- * around a central remaining-time ruler; 自軍 bars on the left, 敵軍 on
- * the right; a bright "now" line sweeps down across both.
+ * Vertical mirrored timeline — canvas port of the legacy
+ * `_VerticalTimeline`. Time flows top (battle start, 15:00 remaining) to
+ * bottom (0:00) around a central remaining-time ruler; 自軍 bars on the
+ * left, 敵軍 on the right; a bright "now" line sweeps down across both.
  *
  * Layout per side, mirrored around the ruler: [text][icon column][bar].
  * The icon lives in its own column beside the duration bar (not on top
@@ -24,6 +24,7 @@ import type { Translate } from "../lib/i18n";
 import {
   BATTLE_DURATION_MS,
   TWO_MIN_ELAPSED_CUTOFF_MS,
+  activationRemainingMs,
   iconUrl,
   phaseAt,
   remainingInPhaseMs,
@@ -198,10 +199,49 @@ function barGeometry(col: [number, number], side: Side): BarGeometry {
  * (icon in its own column + name + status) starts below the previous
  * order's block instead of overlapping it. Shared by draw + hit test. */
 const BLOCK_H = 30; // the icon dominates the block height
+/** Fallback y (from block top) for the activation stamp when the prep→
+ * effect boundary is higher than the text rows: directly under the name
+ * (13) + status (12) rows, a compact third line beside the 30px icon. */
+const STAMP_ROW_Y = 26;
+
+/**
+ * Y of the "ends at" stamp, or null when it cannot be shown.
+ *
+ * Null when the order has no timed effect window (persistent / 2:00 cap
+ * landing mid-prepare - `effect_end <= prep_end`, nothing meaningful ends).
+ *
+ * The stamp normally sits just above the bar end. Block stacking can push a
+ * label block past that point - a run of short or persistent orders overhangs
+ * its own bar by the full 30 px block height - so the stamp tucks in directly
+ * below the block instead. It is the battle-clock moment players plan the
+ * next order against, so it must not drop out just because its own bar is
+ * short: that reads as one side of the timeline carrying an end time while
+ * the other side's identical-looking order carries none.
+ *
+ * It stays opportunistic. `stackBlocks` never reserves a row for it, and it
+ * is drawn only where it fits above `nextBlockTop` (the next same-side block,
+ * or the plot bottom). An order's own name / status / activation rows outrank
+ * the previous order's end stamp, so the stamp yields rather than displacing
+ * them - reserving space for it would push the bottom order's own activation
+ * stamp off the plot.
+ */
+function endStampY(
+  r: ResolvedOrderDto,
+  blockY: number,
+  activationBottom: number,
+  y: (e: number) => number,
+  nextBlockTop: number,
+): number | null {
+  if (r.effectEndMs <= r.prepEndMs) return null;
+  const floor = Math.max(blockY + BLOCK_H + 4, activationBottom + 4);
+  const ty = Math.max(y(r.effectEndMs) - 13, floor);
+  return ty + 11 <= nextBlockTop ? ty : null;
+}
 
 function stackBlocks(
   sorted: ResolvedOrderDto[],
   y: (e: number) => number,
+  nowElapsedMs: number,
 ): Map<string, number> {
   const bottoms: Record<Side, number> = {
     us: Number.NEGATIVE_INFINITY,
@@ -211,7 +251,20 @@ function stackBlocks(
   for (const r of sorted) {
     const blockY = Math.max(y(r.prepStartMs) + 1, bottoms[r.side] + 4);
     map.set(`${r.side}:${r.orderId}`, blockY);
-    bottoms[r.side] = blockY + BLOCK_H;
+    let bottom = blockY + BLOCK_H;
+    // The activation stamp can render below the icon block — on the prep→
+    // effect boundary, or as a compact third text row when the boundary is
+    // higher (see drawOrder). Reserve its row too, with the same position
+    // and visibility predicate the draw uses, or a tightly-stacked next
+    // order's name/status lands on top of the stamp.
+    if (activationRemainingMs(r) !== null && nowElapsedMs < r.prepEndMs) {
+      const stampY = Math.max(
+        y(Math.min(r.prepEndMs, r.effectEndMs)) - 5,
+        blockY + STAMP_ROW_Y,
+      );
+      bottom = Math.max(bottom, stampY + 11);
+    }
+    bottoms[r.side] = bottom;
   }
   return map;
 }
@@ -240,12 +293,16 @@ export function applyDragOverride(
   });
 }
 
-/** Hit-test a pointer position against the drawn bars + icons. */
+/** Hit-test a pointer position against the drawn bars + icons.
+ * `nowElapsedMs` must be the same clock the draw loop uses — the block
+ * stacking reserves the activation-stamp row only while the stamp is
+ * visible, so the icon rects shift with it. */
 export function hitTestTimeline(
   canvas: HTMLCanvasElement,
   resolved: ResolvedOrderDto[],
   px: number,
   py: number,
+  nowElapsedMs: number,
 ): TimelineHit | null {
   const L = computeLayout(canvas.clientWidth, canvas.clientHeight);
   // Iterate topmost-last like the draw order so overlapping rects (rare)
@@ -253,7 +310,7 @@ export function hitTestTimeline(
   const sorted = [...resolved].sort(
     (a, b) => a.prepStartMs - b.prepStartMs || a.seq - b.seq,
   );
-  const blocks = stackBlocks(sorted, L.y);
+  const blocks = stackBlocks(sorted, L.y, nowElapsedMs);
   for (let i = sorted.length - 1; i >= 0; i--) {
     const r = sorted[i];
     const g = barGeometry(L.cols[r.side], r.side);
@@ -301,8 +358,12 @@ export function rawElapsedAtCanvasY(
  * exactly where they were. The new order comes from a half-overlap
  * leading-edge rule: the dragged order rises above a neighbour only once its
  * top edge passes that neighbour's centre, and sinks below only once its
- * bottom edge passes it. A drag covering less than half a neighbour snaps
- * back (nothing moves). */
+ * bottom edge passes it. A drag covering less than half a neighbour **docks
+ * flush against** the most-overlapped neighbour instead (still below an
+ * originally-above neighbour → starts at its end; still above an
+ * originally-below neighbour → ends at its start; only the dragged order
+ * moves), and snaps back only when no overlapped neighbour admits an
+ * in-bounds, collision-free dock. */
 export function layoutAnchored(
   windows: [number, number][],
   draggedIndex: number,
@@ -350,8 +411,38 @@ export function layoutAnchored(
   const changedAfter = after.filter((i) => starts[i] < orig); // was above → now below
 
   if (changedBefore.length === 0 && changedAfter.length === 0) {
-    // Overlap but no neighbour crossed (less than half) → snap back.
-    // Nothing moves; the dragged order returns to its original slot.
+    // Overlap but no neighbour crossed (less than half) → dock flush against
+    // the most-overlapped neighbour on the side the ordering already
+    // dictates. Only the dragged order moves; if no overlapped neighbour
+    // admits an in-bounds, collision-free dock, snap back. Mirrors
+    // `_layout_anchored` in orders_service.py exactly.
+    const overlapped = [];
+    for (let i = 0; i < n; i++) {
+      if (i === draggedIndex) continue;
+      if (starts[i] < dragEnd && anchor < starts[i] + lengths[i]) {
+        overlapped.push(i);
+      }
+    }
+    overlapped.sort((a, b) => {
+      const overlapA =
+        Math.min(dragEnd, starts[a] + lengths[a]) - Math.max(anchor, starts[a]);
+      const overlapB =
+        Math.min(dragEnd, starts[b] + lengths[b]) - Math.max(anchor, starts[b]);
+      return overlapB - overlapA || starts[a] - starts[b];
+    });
+    for (const i of overlapped) {
+      const docked =
+        starts[i] < orig ? starts[i] + lengths[i] : starts[i] - lenX;
+      if (docked < 0 || docked > BATTLE_DURATION_MS) continue;
+      const dockedEnd = docked + lenX;
+      const collides = windows.some(
+        ([s, l], j) => j !== draggedIndex && s < dockedEnd && docked < s + l,
+      );
+      if (!collides) {
+        out[draggedIndex] = docked;
+        return out;
+      }
+    }
     return out;
   }
 
@@ -583,7 +674,7 @@ export function drawTimeline(
   const sorted = [...display].sort(
     (a, b) => a.prepStartMs - b.prepStartMs || a.seq - b.seq,
   );
-  const blocks = stackBlocks(sorted, y);
+  const blocks = stackBlocks(sorted, y, nowElapsedMs);
 
   // Advance the per-order easing once per frame (frame-rate independent).
   const nowPerf = performance.now();
@@ -599,8 +690,29 @@ export function drawTimeline(
   drawNowLine(ctx, p, y(nowElapsedMs), cols);
 
   // The dragged bar is drawn LAST so it floats on top of the others; defer
-  // it out of the stacking loop.
+  // it out of the stacking loop. The selection ring is deferred the same
+  // way (under the dragged bar, above everything else) — see
+  // drawSelectionRing for why inline drawing loses its bottom edge.
   let drawDragged: (() => void) | null = null;
+  let drawRing: (() => void) | null = null;
+  // Where each order's labels must stop: the next same-side block's top, or
+  // the plot bottom for the last one. Only the end stamp consults it (it is
+  // the one label allowed to render below its own block).
+  const nextTops = new Map<string, number>();
+  {
+    const prevKey: Record<Side, string | null> = { us: null, enemy: null };
+    for (const r of sorted) {
+      const key = `${r.side}:${r.orderId}`;
+      const prev = prevKey[r.side];
+      if (prev !== null) {
+        nextTops.set(prev, blocks.get(key) ?? plotBot);
+      }
+      prevKey[r.side] = key;
+    }
+    for (const key of Object.values(prevKey)) {
+      if (key !== null) nextTops.set(key, plotBot);
+    }
+  }
   for (const r of sorted) {
     const key = `${r.side}:${r.orderId}`;
     const isDragged =
@@ -652,12 +764,24 @@ export function drawTimeline(
           col,
           t,
           draggedBlockY,
+          plotBot,
           true,
-          isSelected,
           true,
         );
       };
       continue;
+    }
+    if (isSelected) {
+      const col = cols[r.side];
+      drawRing = () =>
+        drawSelectionRing(
+          ctx,
+          p,
+          col,
+          r.side,
+          y(animatedR.prepStartMs),
+          y(animatedR.effectEndMs),
+        );
     }
     // Bar drawn at eased window; label block (stacked on target positions)
     // shifts by the same pixel delta so the whole block slides together.
@@ -672,16 +796,19 @@ export function drawTimeline(
       cols[r.side],
       t,
       (blocks.get(key) ?? y(r.prepStartMs) + 1) + deltaPx,
+      (nextTops.get(key) ?? plotBot) + deltaPx,
       false,
-      isSelected,
     );
   }
+  drawRing?.();
   drawDragged?.();
 
   drawNowChip(ctx, p, y(nowElapsedMs), cx, nowElapsedMs);
 
   // While dragging, show the target time on the ruler at the bar start
-  // (remaining-clock units, matching the gridline labels).
+  // (remaining-clock units, matching the gridline labels) plus an outlined
+  // chip at the prep→effect boundary with the activation time — the number
+  // the player is actually tuning.
   if (dragOverride) {
     const dy = y(dragOverride.draggedActivatedMs);
     const accent = dragOverride.side === "us" ? p.us : p.enemy;
@@ -694,6 +821,13 @@ export function drawTimeline(
       accent,
       "#fff", // the side accents are mid-tone in both themes
     );
+    const dragged = dragOverride.moves.find(
+      (m) => m.orderId === dragOverride.draggedOrderId,
+    );
+    const dragActivation = dragged ? activationRemainingMs(dragged) : null;
+    if (dragActivation !== null) {
+      drawActivationChip(ctx, p, y, dy, cx, dragActivation, accent);
+    }
   } else if (selected) {
     // Not dragging but an order is selected — show its start time on the
     // ruler so an arrow-key ±1 s nudge reads the new time, just like a
@@ -714,6 +848,14 @@ export function drawTimeline(
         accent,
         "#fff",
       );
+      const selActivation = activationRemainingMs({
+        prepStartMs: startMs,
+        prepEndMs: aw ? aw.prepEndMs : sel.prepEndMs,
+        effectEndMs: aw ? aw.effectEndMs : sel.effectEndMs,
+      });
+      if (selActivation !== null) {
+        drawActivationChip(ctx, p, y, y(startMs), cx, selActivation, accent);
+      }
     }
   }
 }
@@ -764,6 +906,37 @@ function statusText(
   return `${t("order_ended")}${suffix}`;
 }
 
+/** Dashed accent ring around the selected (keyboard-nudge target) order,
+ * just outside the bar so it reads distinctly from the solid "running"
+ * outline. Drawn in its own pass AFTER every bar — drawn inline with its
+ * order, a later touching neighbour's fill painted over the ring's bottom
+ * edge and erased it. The accent dashes ride a background-coloured solid
+ * underlay: a bare accent dash is invisible where the ring crosses a
+ * same-accent neighbour bar (two orders back-to-back). */
+function drawSelectionRing(
+  ctx: CanvasRenderingContext2D,
+  p: TimelineColors,
+  col: [number, number],
+  side: Side,
+  yPs: number,
+  yEe: number,
+): void {
+  const g = barGeometry(col, side);
+  const sx = g.bx0 - 2;
+  const sy = yPs - 2;
+  const sw = g.bx1 - g.bx0 + 4;
+  const sh = Math.max(yEe - yPs, 2) + 4;
+  ctx.strokeStyle = p.bg;
+  ctx.lineWidth = 4;
+  ctx.strokeRect(sx, sy, sw, sh);
+  ctx.strokeStyle = side === "us" ? p.us : p.enemy;
+  ctx.lineWidth = 2;
+  ctx.setLineDash([4, 3]);
+  ctx.strokeRect(sx, sy, sw, sh);
+  ctx.setLineDash([]);
+  ctx.lineWidth = 1;
+}
+
 function drawOrder(
   ctx: CanvasRenderingContext2D,
   p: TimelineColors,
@@ -774,8 +947,8 @@ function drawOrder(
   col: [number, number],
   t: Translate,
   blockY: number,
+  nextBlockTop: number,
   isDragged: boolean,
-  isSelected: boolean,
   elevated = false,
 ): void {
   const order = byId.get(r.orderId);
@@ -839,17 +1012,6 @@ function drawOrder(
     ctx.lineWidth = 1;
   }
 
-  // selected order (keyboard-nudge target) gets a dashed accent ring just
-  // outside the bar so it reads distinctly from the solid "running" outline.
-  if (isSelected && !isDragged) {
-    ctx.strokeStyle = accent;
-    ctx.lineWidth = 2;
-    ctx.setLineDash([4, 3]);
-    ctx.strokeRect(bx0 - 2, yPs - 2, bx1 - bx0 + 4, Math.max(yEe - yPs, 2) + 4);
-    ctx.setLineDash([]);
-    ctx.lineWidth = 1;
-  }
-
   // fire marker for instant-apply (persistent) and one-shot modifiers
   if (r.isModifier || r.isPersistent) {
     ctx.fillStyle = ended ? p.ended : accent;
@@ -896,16 +1058,42 @@ function drawOrder(
         p,
         status,
         tx,
-        blockY + 15,
+        blockY + 14,
         alignRight,
         `9.5px ${p.fontBody}`,
         12,
         phase === "casting" || phase === "active" ? p.now : p.sub,
       );
     }
-    // when it ends — battle-clock remaining stamp above the bar end,
-    // only when it cannot collide with the block above.
-    if (yEe - 12 > blockY + BLOCK_H + 4) {
+    // Activation stamp at the prep→effect boundary — the battle-clock
+    // moment the order actually fires, the number players micro-adjust
+    // against. Shown until it fires; `activationRemainingMs` owns the
+    // never-fires edge cases (no prep window / 2:00 cap mid-prepare).
+    let activationBottom = blockY + BLOCK_H;
+    const activation = activationRemainingMs(r);
+    if (activation !== null && nowElapsedMs < r.prepEndMs) {
+      // Sit on the boundary; when the prep segment is too short to reach
+      // it, tuck in as the third text row (name 13 + status 12) instead —
+      // NOT below the icon block, which read as a detached, air-padded
+      // line and cost every stacked order the extra row of height.
+      const ty = Math.max(yPe - 5, blockY + STAMP_ROW_Y);
+      backedText(
+        ctx,
+        p,
+        t("order_activates_at", formatSecondsClock(activation)),
+        tx,
+        ty,
+        alignRight,
+        `bold 9px ${p.fontBody}`,
+        11,
+        accent,
+      );
+      activationBottom = ty + 11;
+    }
+    // when it ends - battle-clock remaining stamp above the bar end,
+    // tucked below the label block when stacking left no room there.
+    const endY = endStampY(r, blockY, activationBottom, y, nextBlockTop);
+    if (endY !== null) {
       backedText(
         ctx,
         p,
@@ -914,7 +1102,7 @@ function drawOrder(
           formatSecondsClock(BATTLE_DURATION_MS - r.effectEndMs),
         ),
         tx,
-        yEe - 13,
+        endY,
         alignRight,
         `9px ${p.fontBody}`,
         11,
@@ -987,6 +1175,7 @@ function drawRulerChip(
   label: string,
   fill: string,
   textColor?: string,
+  stroke?: string,
 ): void {
   ctx.fillStyle = fill;
   const chipW = 48;
@@ -994,11 +1183,44 @@ function drawRulerChip(
   ctx.beginPath();
   ctx.roundRect(cx - chipW / 2, ny - r, chipW, r * 2, r);
   ctx.fill();
+  if (stroke) {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.lineWidth = 1;
+  }
   ctx.fillStyle = textColor ?? p.nowText;
   ctx.font = `bold 9px ${p.fontBody}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(label, cx, ny);
+}
+
+/** Outlined companion to `drawRulerChip`: the activation (prep-end) time of
+ * the dragged/selected order (battle-clock remaining ms from
+ * `activationRemainingMs`). Panel-filled with an accent ring so it reads
+ * as derived from the filled start chip; stacks below the start chip when
+ * the prep segment is too short for both to sit on their own boundaries. */
+function drawActivationChip(
+  ctx: CanvasRenderingContext2D,
+  p: TimelineColors,
+  y: (e: number) => number,
+  startChipY: number,
+  cx: number,
+  activationRemMs: number,
+  accent: string,
+): void {
+  const ny = Math.max(y(BATTLE_DURATION_MS - activationRemMs), startChipY + 20);
+  drawRulerChip(
+    ctx,
+    p,
+    ny,
+    cx,
+    formatSecondsClock(activationRemMs),
+    p.panel,
+    accent,
+    accent,
+  );
 }
 
 export function TimelineCanvas(props: {
@@ -1008,12 +1230,18 @@ export function TimelineCanvas(props: {
   onPointerUp?: (e: React.PointerEvent<HTMLCanvasElement>) => void;
 }) {
   // Canvas backing-store size follows the layout box; the draw loop
-  // re-checks per frame, so a window resize self-heals.
+  // re-checks per frame, so a window resize self-heals. The canvas is
+  // absolutely positioned so it can never contribute to its wrapper's
+  // height: in an unconstrained (auto-height) ancestor chain, an in-flow
+  // canvas whose attributes track clientHeight grows the layout it is
+  // measured against - a runaway stretch-until-blank feedback loop
+  // whenever the host page scrolls instead of locking the viewport.
   return (
     <div
       style={{
         flex: 1,
         minHeight: 0,
+        position: "relative",
         borderRadius: "var(--radius-md)",
         overflow: "hidden",
         border: "1px solid var(--border)",
@@ -1022,10 +1250,19 @@ export function TimelineCanvas(props: {
       <canvas
         ref={props.canvasRef}
         style={{
+          position: "absolute",
+          inset: 0,
           width: "100%",
           height: "100%",
           display: "block",
-          touchAction: "none",
+          // Default touch behaviour on purpose (NOT touch-action: none,
+          // which swallowed every touch and made the page impossible to
+          // scroll or zoom from a canvas that fills most of a phone
+          // screen). Touches behave exactly like the rest of the page -
+          // scroll any direction, pinch to zoom; the owner's non-passive
+          // touchstart handler claims the gesture only when a single
+          // finger lands on an order bar, which keeps drag-to-reorder.
+          touchAction: "auto",
         }}
         onPointerDown={props.onPointerDown}
         onPointerMove={props.onPointerMove}

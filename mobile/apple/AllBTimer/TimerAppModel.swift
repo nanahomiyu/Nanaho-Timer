@@ -17,10 +17,6 @@ import SwiftUI
 /// leaf views (``LiveSyncedClockTile`` in ``ContentView``) that own
 /// their own observers, so 100 Hz tick storms invalidate only the Text
 /// leaves that actually display the live value.
-///
-/// The older coordinator / strict-mode / deep-link fields are gone. If
-/// you need them back, bring them back behind a hidden settings toggle
-/// — the main user flow must stay minimal.
 @MainActor
 final class TimerAppModel: ObservableObject {
     @Published var hour: String
@@ -442,7 +438,10 @@ final class TimerAppModel: ObservableObject {
     /// via ``invalidInputMessage``.
     func commit() -> String? {
         guard let composed = composedBattleTime else {
-            invalidInputMessage = "Pick a valid battle start like 08:00 PM."
+            // Non-nil is the signal; the view renders the four-locale
+            // "invalid_battle_time" catalogue string, never this sentinel
+            // (the model has no LocalizationManager on purpose).
+            invalidInputMessage = "invalid_battle_time"
             return nil
         }
         // Validate offsets only when advanced mode is on. Otherwise we

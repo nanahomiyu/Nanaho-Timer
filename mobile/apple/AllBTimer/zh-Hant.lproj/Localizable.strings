@@ -2,13 +2,16 @@
 "current_timezone" = "目前時區";
 "synced_local_time" = "同步後本地時間";
 "battle_start" = "戰鬥開始時間";
-"pip_frame_rate" = "子母畫面幀率";
+"pip_frame_rate" = "畫面更新率";
 "show_ms_label" = "顯示毫秒";
 "show_ms_hint" = "顯示百分秒欄位（MM:SS:CC）。關閉後改為精簡的 MM:SS 顯示。";
+"fullscreen_timer_a11y" = "戰鬥計時器";
+"fullscreen_dismiss_hint" = "輕點兩下退出";
+"display_section_title" = "顯示";
 "picker_hour" = "時";
 "picker_minute" = "分";
 "picker_meridiem" = "上午/下午";
-"start_pip" = "啟動子母畫面計時器";
+"start_pip" = "啟動懸浮計時器";
 "open_fullscreen" = "開啟全螢幕計時器";
 "resync" = "重新同步";
 "status_searching_body" = "正在尋找時間來源,計時器可先啟動,之後會自動收斂。";
@@ -37,6 +40,7 @@
 "offset_two_label" = "偏移 2 (毫秒)";
 "offset_placeholder" = "例如 8000";
 "offset_invalid" = "偏移必須是介於 -3,600,000 與 3,600,000 之間的整數毫秒。";
+"invalid_battle_time" = "請選擇有效的戰鬥開始時間,例如 08:00 PM。";
 "calibration_label" = "手動校準";
 "calibration_unit" = "毫秒";
 "calibration_hint" = "以毫秒微調顯示時間以符合你的裝置。預設情況下無需更改。";
@@ -74,7 +78,7 @@
 // macOS 專用:懸浮計時器取代 iOS 的子母畫面/全螢幕介面。
 "start_overlay" = "啟動懸浮計時器";
 "stop_overlay" = "停止懸浮計時器";
-"overlay_frame_rate" = "懸浮計時器幀率";
+"overlay_frame_rate" = "畫面更新率";
 "mac_subtitle" = "一次設定每日戰鬥開始時間,之後讓懸浮計時器固定顯示在遊戲最上層。";
 "mac_footer_hint" = "懸浮計時器會顯示在全螢幕遊戲與所有桌面的最上層。可隨意拖動;點擊「停止懸浮計時器」即可收回。";
 "overlay_size_label" = "懸浮計時器大小";

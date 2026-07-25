@@ -34,6 +34,9 @@ struct ContentView: View {
     @StateObject private var localization = LocalizationManager.shared
     @StateObject private var theme = ThemeManager.shared
     @Environment(\.colorScheme) private var colorScheme
+    // Increase Contrast (accessibility): strengthens the muted body ink and
+    // the hairline card dividers, which otherwise sit at 0.06-0.08 opacity.
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     #if os(iOS)
     @State private var showingFullscreen = false
     @State private var showingPiPCard = false
@@ -70,7 +73,12 @@ struct ContentView: View {
     }
 
     private var titleColor: Color { GlassPalette.titleColor(isDark: isDark) }
-    private var bodyColor: Color { GlassPalette.bodyColor(isDark: isDark) }
+    private var bodyColor: Color {
+        GlassPalette.bodyColor(
+            isDark: isDark,
+            increasedContrast: colorSchemeContrast == .increased,
+        )
+    }
 
     var body: some View {
         ZStack {
@@ -164,21 +172,38 @@ struct ContentView: View {
 
     // MARK: Header
 
+    /// "v1.2.1" from the bundle's `CFBundleShortVersionString`
+    /// (`MARKETING_VERSION` in project.yml) - single-sourced from the build,
+    /// never a hand-written literal.
+    private static let appVersionLabel: String = {
+        let version = Bundle.main.object(
+            forInfoDictionaryKey: "CFBundleShortVersionString",
+        ) as? String
+        return version.map { "v\($0)" } ?? ""
+    }()
+
     private var header: some View {
         HStack(alignment: .center, spacing: 8) {
-            Text(localization.locale.appName)
-                .font(FontLoader.uiFont(size: 30, weight: .bold))
-                .foregroundStyle(
-                    LinearGradient(
-                        colors: [titleColor, titleColor.opacity(0.75)],
-                        startPoint: .top,
-                        endPoint: .bottom,
-                    ),
-                )
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(localization.locale.appName)
+                    .font(FontLoader.uiFont(size: 30, weight: .bold))
+                    .foregroundStyle(
+                        LinearGradient(
+                            colors: [titleColor, titleColor.opacity(0.75)],
+                            startPoint: .top,
+                            endPoint: .bottom,
+                        ),
+                    )
+                if !Self.appVersionLabel.isEmpty {
+                    Text(Self.appVersionLabel)
+                        .font(FontLoader.uiFont(size: 12, weight: .semibold))
+                        .foregroundStyle(bodyColor.opacity(0.8))
+                }
+            }
             Spacer(minLength: 8)
             // Grouped so the two adjacent glass circles share one sampling
             // region (glass can't sample glass) and fuse cleanly on iOS 26.
-            AdaptiveGlassGroup(spacing: 6) {
+            AdaptiveGlassGroup(spacing: 6, isDark: isDark) {
                 HStack(spacing: 8) {
                     ThemeMenuButton(isDark: isDark)
                     LanguageMenuButton(isDark: isDark)
@@ -230,23 +255,12 @@ struct ContentView: View {
 
             cardDivider
 
-            HStack(alignment: .top, spacing: 10) {
-                PiPFrameRateField(
-                    label: localization.t(frameRateLabelKey),
-                    selection: $model.pipFrameRate,
-                    isDark: isDark,
-                )
-                SyncRegionField(
-                    label: localization.t("region_label"),
-                    model: model,
-                    isDark: isDark,
-                )
-            }
-            Text(localization.t("region_hint"))
-                .font(FontLoader.uiFont(size: 11))
-                .foregroundStyle(bodyColor)
-
-            cardDivider
+            // Display group: everything that shapes the live timer surface
+            // (overlay size on macOS, frame rate, show-ms) sits under one
+            // label, mirroring the Windows and Android display groups. The
+            // sync region — a network concern — gets its own group below
+            // instead of sharing a row with a display control.
+            sectionLabel("display_section_title")
 
             #if os(macOS)
             // Overlay-size slider (macOS only): rescales the floating
@@ -254,9 +268,13 @@ struct ContentView: View {
             // menu's live-resize slider and the Android scale bus. iOS sizes
             // its PiP card via explicit Width/Height in the PiP sheet instead.
             OverlaySizeSection(model: model, isDark: isDark, titleColor: titleColor, bodyColor: bodyColor)
-
-            cardDivider
             #endif
+
+            PiPFrameRateField(
+                label: localization.t(frameRateLabelKey),
+                selection: $model.pipFrameRate,
+                isDark: isDark,
+            )
 
             // "Show ms" toggle. Off → the PiP card + fullscreen timer drop
             // the centisecond field to MM:SS (the fixed PiP buffer keeps
@@ -284,6 +302,17 @@ struct ContentView: View {
 
             cardDivider
 
+            SyncRegionField(
+                label: localization.t("region_label"),
+                model: model,
+                isDark: isDark,
+            )
+            Text(localization.t("region_hint"))
+                .font(FontLoader.uiFont(size: 11))
+                .foregroundStyle(bodyColor)
+
+            cardDivider
+
             AdvancedModeSection(
                 enabled: $model.advancedModeEnabled,
                 offsetOneText: $model.offsetOneText,
@@ -296,8 +325,11 @@ struct ContentView: View {
                 timeZoneId: model.timeZoneId,
             )
 
-            if let message = model.invalidInputMessage {
-                Text(message)
+            if model.invalidInputMessage != nil {
+                // Rendered from the shared catalogue (the model's message is
+                // a non-localized sentinel; the four-locale contract lives in
+                // the .strings files).
+                Text(localization.t("invalid_battle_time"))
                     .font(FontLoader.uiFont(size: 12))
                     .foregroundStyle(.red)
             }
@@ -314,7 +346,12 @@ struct ContentView: View {
 
     private var cardDivider: some View {
         Rectangle()
-            .fill(isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.06))
+            .fill(
+                GlassPalette.divider(
+                    isDark: isDark,
+                    increasedContrast: colorSchemeContrast == .increased,
+                ),
+            )
             .frame(height: 1)
     }
 
@@ -364,10 +401,15 @@ struct ContentView: View {
                 )
             }
             .accessibilityIdentifier("overlay_start_button")
+            // ⌘↩ starts the overlay — the default-action shortcut Mac users
+            // expect on the screen's primary button.
+            .keyboardShortcut(.defaultAction)
             SecondaryButton(title: localization.t("stop_overlay"), isDark: isDark) {
                 MacOverlayController.shared.hide()
             }
             .accessibilityIdentifier("overlay_stop_button")
+            // ⌘. is the conventional macOS "stop the running thing" chord.
+            .keyboardShortcut(".", modifiers: .command)
             #endif
         }
     }
@@ -654,6 +696,10 @@ private struct HeaderIconLabel: View {
             .font(.system(size: 15, weight: .semibold))
             .frame(width: 34, height: 34)
             .adaptiveGlass(in: Circle(), isDark: isDark, interactive: true)
+            // The glass circle stays 34 pt visually, but the tappable area
+            // meets the 44 pt HIG minimum.
+            .frame(width: 44, height: 44)
+            .contentShape(Circle())
     }
 }
 
@@ -943,6 +989,7 @@ private struct FieldValueLabel: View {
     let text: String
     let isDark: Bool
     var mono: Bool = true
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
 
     var body: some View {
         HStack {
@@ -958,14 +1005,24 @@ private struct FieldValueLabel: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
+        // 16 pt text + 2×10 pt padding lands around 40 pt; hold the
+        // 44 pt HIG minimum for the tappable field row.
+        .frame(minHeight: 44)
         .background(
             GlassPalette.fieldFill(isDark: isDark),
             in: RoundedRectangle(cornerRadius: 12, style: .continuous),
         )
         .overlay(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(GlassPalette.fieldStroke(isDark: isDark), lineWidth: 1),
+                .stroke(
+                    GlassPalette.fieldStroke(
+                        isDark: isDark,
+                        increasedContrast: colorSchemeContrast == .increased,
+                    ),
+                    lineWidth: 1,
+                ),
         )
+        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }
 

@@ -13,10 +13,6 @@
 #     install instructions.
 #   - NanahoTimer-macos-app.zip: the unsigned macOS .app (zip) to run on
 #     a Mac. See setup.md for the Gatekeeper bypass + overlay usage.
-#
-# PiP / real-device validation still require a local Mac + a real device
-# (per docs/apple-build.md); this CI build only verifies the projects
-# compile on the iOS 26 / macOS 26 SDKs and package sideloadable artifacts.
 
 name: Build iOS & macOS
 

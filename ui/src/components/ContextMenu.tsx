@@ -35,10 +35,35 @@ export function ContextMenu(props: {
     });
   }, [x, y]);
 
+  // Move focus into the menu on open so ↑/↓/Enter work immediately —
+  // a context menu that only answers the mouse strands keyboard users.
+  useEffect(() => {
+    const first = ref.current?.querySelector<HTMLButtonElement>("button");
+    first?.focus();
+  }, []);
+
   useEffect(() => {
     const close = () => onClose();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        onClose();
+        return;
+      }
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      const el = ref.current;
+      if (!el) return;
+      e.preventDefault();
+      const buttons = Array.from(el.querySelectorAll<HTMLButtonElement>("button"));
+      if (buttons.length === 0) return;
+      const idx = buttons.indexOf(document.activeElement as HTMLButtonElement);
+      const step = e.key === "ArrowDown" ? 1 : -1;
+      // Focus outside the menu: Down enters at the top, Up at the bottom
+      // (the -1 index would otherwise land one off the intended edge).
+      const next =
+        idx === -1
+          ? buttons[step === 1 ? 0 : buttons.length - 1]
+          : buttons[(idx + step + buttons.length) % buttons.length];
+      next.focus();
     };
     window.addEventListener("mousedown", close);
     window.addEventListener("blur", close);
@@ -54,6 +79,7 @@ export function ContextMenu(props: {
     <div
       ref={ref}
       className="ctx-menu"
+      role="menu"
       style={{ left: pos.x, top: pos.y }}
       onMouseDown={(e) => e.stopPropagation()}
     >
@@ -63,6 +89,7 @@ export function ContextMenu(props: {
         ) : (
           <button
             key={i}
+            role="menuitem"
             style={item.danger ? { color: "var(--danger)" } : undefined}
             onClick={() => {
               item.onSelect?.();

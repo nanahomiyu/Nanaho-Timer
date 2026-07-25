@@ -536,7 +536,7 @@ Kotlin `NtpSyncClient.kt`, Swift `NTPClient.swift`.
 When changing any of these, change all three — the visible-delta
 guarantee only holds if the platforms agree semantically.
 
-## 13. Live timezone refresh
+## 14. Live timezone refresh
 
 The disciplined clock works in UTC, but every timer surface renders
 *local* wall clock — so a mid-session zone change (travelling, edits to
@@ -555,7 +555,7 @@ transitions — that is why Apple also polls `secondsFromGMT()`. Windows
 similarly only triggers a tile refresh when the IANA name *or* the
 offset changed.
 
-## 14. Thread-safety contracts (Python-only)
+## 15. Thread-safety contracts (Python-only)
 
 The Windows app persists settings and runs NTP rounds from two
 threads (pywebview worker threads + background sync loop, plus the
@@ -575,7 +575,7 @@ manual re-sync worker). Two contracts keep this race-free:
   `clock.provider_family`. The returned `SyncEstimate` is stamped with
   the resolved family so labels match what was actually probed.
 
-## 15. Defensive parsing
+## 16. Defensive parsing
 
 Persisted user input may be malformed (corruption, restore from older
 format). Each platform falls back to a default rather than crashing the

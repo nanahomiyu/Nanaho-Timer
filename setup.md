@@ -1,48 +1,48 @@
 # 七保計時器 安裝指南
 
+七保計時器是為《突擊莉莉 Last Bullet》軍團對戰(レギオンマッチ)設計的同步懸浮計時器。戰鬥時間只需設定一次,軍團裡的每一支手機、平板與電腦,都倒數到同一個百分之一秒。
+
+安裝檔請至 **[GitHub Releases](https://github.com/nanahomiyu/Nanaho-Timer/releases)** 下載,每一版都附更新日誌。
+
 ## 主要功能
 
-- 跨平台同步倒數計時器（Windows / Android / iOS / macOS）
-- NTP 網路時間同步,所有裝置誤差約 ±10 毫秒
+- 跨平台同步倒數計時器（Windows / Android / iOS / macOS,另有免安裝的網頁版）
+- 以 NTP 持續校準的時鐘,鎖定後可讓裝置間誤差維持在約 ±10 毫秒;斷網時計時器以暫存模式平順續走
 - 四種語言介面：English / 繁體中文 / 简体中文 / 日本語
 - 亮色 / 深色 / 跟隨系統主題
-- 進階模式：可同時顯示最多 2 個偏移計時器
-- 手動校準：以毫秒微調顯示時間（預設 0,收合於設定畫面底部,通常無需更改）
-- 懸浮視窗更新率上限：預設「流暢」依裝置原生更新率,可選 10 / 15 / 30 / 60 / 120 fps 以限制重繪、節省電量
+- 百分之一秒顯示：MM:SS:CC 精準對齊 10 毫秒邊界,以內建 Inter Bold 等寬數字繪製
+- 進階偏移讀數：在計時器邊框內額外顯示最多兩組讀數,分別預先顯示若干毫秒之後的秒數位。專為報刀而生,指揮照著讀數喊,全員就能同時出手
+- 手動校準：如果你的畫面顯示比隊友快或慢,可以 5 毫秒為單位微調顯示時間,範圍最多 ±1 秒。階段邊界永遠不會移動（預設 0,收合於設定畫面底部,通常無需更改）
+- 畫面更新率控制：預設「流暢」依裝置原生更新率,可選 10 / 15 / 30 / 60 / 120 fps 以限制重繪、節省電量。iOS 子母畫面預設 10 fps
 - 顯示毫秒開關：預設開啟;關閉後隱藏百分秒欄位,顯示精簡的 MM:SS,懸浮視窗仍維持置中並貼合較短的文字
-- 純唯讀懸浮視窗,不讀取遊戲畫面、不注入指令
-- 內建 Inter Bold 等寬數字字體
+- 軍團對戰指令追蹤器（Windows 與網頁版）：即時追蹤雙方指令,與懸浮計時器共用同一個戰鬥時鐘
+- 隱私至上：沒有帳號、沒有分析、不讀取畫面、不注入操作,只連 NTP 時間伺服器
+
+## 網頁版（免安裝）
+
+直接以瀏覽器開啟 <https://nanaho-timer.arisu.tw/app> 即可使用完整計時器功能：同步時鐘、懸浮計時器與軍團對戰指令追蹤器,無需安裝。
 
 ## Windows
 
-依 [`docs/windows-artifacts.md`](docs/windows-artifacts.md) 從原始碼建置 `NanahoTimer.exe`,雙擊執行即可。首次執行時 SmartScreen 警告為正常現象,選「更多資訊」→「仍要執行」。
+從 [GitHub Releases](https://github.com/nanahomiyu/Nanaho-Timer/releases) 下載 `NanahoTimer.exe`,雙擊執行即可。首次執行時 SmartScreen 警告為正常現象,選「更多資訊」→「仍要執行」。
 
 ## Android
 
 1. **設定** → **應用程式** → **特殊應用程式存取權** → **安裝未知應用程式** → 允許瀏覽器
-2. 依 [`docs/android-build.md`](docs/android-build.md) 從原始碼建置 APK 然後安裝
+2. 從 [GitHub Releases](https://github.com/nanahomiyu/Nanaho-Timer/releases) 下載 APK 並安裝
 3. 啟動懸浮計時器時,授予「顯示在其他應用程式上層」權限
 
 ## iOS（透過側載安裝）
 
-iPhone / iPad 需用第三方工具側載 `.ipa` 檔。可透過 GitHub Actions 的「iOS Build」工作流程手動建置未簽名的 sideload `.ipa`（見 [`docs/apple-build.md`](docs/apple-build.md)）。
+iOS 版需要側載(App 不在 App Store 上),`.ipa` 檔可從 [GitHub Releases](https://github.com/nanahomiyu/Nanaho-Timer/releases) 下載,或透過 GitHub Actions 的「Build iOS & macOS」工作流程自行建置（見 [`docs/apple-build.md`](docs/apple-build.md)）。
 
-> **重要**：免費 Apple ID 簽名的 app **7 天到期**,需重新簽名(re-sign)才能繼續開啟。
+> **重要**：使用免費 Apple ID 時,簽章 **7 天後過期**(App 仍留在裝置上,但重簽前無法開啟),且最多同時側載 **3 個 App**。
 
-### 方法一：Sideloadly（單次手動側載）
+以下兩種工具都能自動重簽,擇一使用即可。
 
-桌面端工具,USB 連接後拖曳 `.ipa` 即可安裝。
+### AltStore
 
-完整教學請參考官網：<https://sideloadly.io>
-
-重點：
-- 免費 Apple ID 簽名 7 天到期,需每週手動重簽一次
-- 同一 Apple ID 最多同時簽 3 個 app
-- Pro 版支援 Wi-Fi 自動續簽
-
-### 方法二：AltStore（推薦 — 自動續簽）
-
-PC / Mac 端執行 **AltServer**,iPhone 端裝 **AltStore**,兩者在同一 Wi-Fi 時 AltStore 會在背景自動續簽,完全免費且不需手動操作。
+在電腦上安裝 **AltServer**,iPhone / iPad 端裝 **AltStore**。只要電腦開著 AltServer、手機與它在同一 Wi-Fi,AltStore 就會在背景自動重簽。iOS 偶爾會跳過背景重簽,看到到期提醒時,開啟 AltStore 按一下 **Refresh All** 即可。
 
 完整教學請參考官網：<https://altstore.io>
 
@@ -50,22 +50,31 @@ PC / Mac 端執行 **AltServer**,iPhone 端裝 **AltStore**,兩者在同一 Wi-F
 - 安裝 AltServer 到 PC / Mac
 - 透過 AltServer 安裝 AltStore 到 iPhone / iPad
 - 在 AltStore 中點 **My Apps** → **+** → 選擇 `.ipa`
-- 維持 AltServer 執行 + 同一 Wi-Fi,就會自動續簽
+- 維持 AltServer 執行 + 同一 Wi-Fi,就會自動重簽
 
+### Sideloadly
+
+桌面端工具,可用 USB 連接後拖曳 `.ipa` 安裝,也支援 Wi-Fi 側載。Sideloadly 同樣能自動重簽：讓它在電腦上保持執行,就會在到期前自動重簽。
+
+完整教學請參考官網：<https://sideloadly.io>
+
+重點：
+- 安裝 Sideloadly 到 PC / Mac
+- 首次以 USB 連接裝置並拖入 `.ipa` 安裝
+- 之後保持 Sideloadly 在電腦上執行,即可自動重簽
 
 ### 簽名小提醒
 
 | 簽名方式 | 有效期 | 需要 |
 |---------|-------|------|
-| 免費 Apple ID + Sideloadly | 7 天 | 每週手動重簽 |
-| 免費 Apple ID + AltStore | 7 天 | AltServer 執行中 + Wi-Fi(自動續簽) |
-| Apple Developer Program ($99/年) | 1 年 | 付費帳號 |
+| 免費 Apple ID + AltStore | 7 天(自動重簽) | AltServer 執行中 + 同一 Wi-Fi |
+| 免費 Apple ID + Sideloadly | 7 天(自動重簽) | Sideloadly 在電腦上保持執行 |
 
 ## macOS
 
 macOS 版以浮動視窗（永遠置頂的懸浮計時器）取代 iOS 的子母畫面（PiP）,功能與 iOS 設定畫面相同,但沒有指令追蹤與第二螢幕全螢幕模式。
 
-可透過 GitHub Actions 的「Build iOS & macOS」工作流程手動建置未簽名的 `.app`（壓縮檔 `NanahoTimer-macos-app`）。下載解壓後:
+從 [GitHub Releases](https://github.com/nanahomiyu/Nanaho-Timer/releases) 下載未簽名的 `.app` 壓縮檔,或透過 GitHub Actions 的「Build iOS & macOS」工作流程自行建置（壓縮檔 `NanahoTimer-macos-app`）。下載解壓後:
 
 1. 將 `NanahoTimer.app` 移到「應用程式」資料夾
 2. 首次開啟時 Gatekeeper 會擋下未簽名 app,請在 Finder 中對 app 按右鍵 →「打開」→ 再次「打開」

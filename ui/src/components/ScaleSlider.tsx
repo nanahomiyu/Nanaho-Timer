@@ -29,8 +29,11 @@ export function ScaleSlider(props: {
   value: number;
   onPreview: (value: number) => void;
   onCommit: (value: number) => void;
+  /** Localized accessible name for the slider + % field (falls back to a
+   * neutral literal so existing call sites stay valid). */
+  label?: string;
 }) {
-  const { value, onPreview, onCommit } = props;
+  const { value, onPreview, onCommit, label } = props;
   const [dragValue, setDragValue] = useState<number | null>(null);
   // Editing buffer for the manual % field — while non-null the user's
   // keystrokes win over pushed settings values.
@@ -67,7 +70,7 @@ export function ScaleSlider(props: {
           className="scale-slider-value"
           inputMode="numeric"
           value={editText ?? String(shown)}
-          aria-label="scale percent"
+          aria-label={label ? `${label} %` : "scale percent"}
           onFocus={() => setEditText(String(shown))}
           onChange={(e) => {
             // Digits only, and clamp the upper bound as you type (typing
@@ -89,11 +92,12 @@ export function ScaleSlider(props: {
       </div>
       <input
         type="range"
+        className="range"
         min={SCALE_MIN}
         max={SCALE_MAX}
         step={1}
         value={shown}
-        aria-label="scale"
+        aria-label={label ?? "scale"}
         onChange={(e) => {
           dragging.current = true;
           const snapped = softSnap(Number(e.target.value));

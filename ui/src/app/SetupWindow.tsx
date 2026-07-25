@@ -30,6 +30,7 @@ import {
   type Boundaries,
 } from "../lib/timer";
 import { useAppCore } from "../lib/useAppCore";
+import { APP_VERSION } from "../lib/version";
 
 const HOURS = Array.from({ length: 12 }, (_, i) =>
   String(i + 1).padStart(2, "0"),
@@ -281,8 +282,20 @@ export function SetupWindow() {
   }, [settings?.calibration_ms]);
 
   if (!settings) {
+    // First settings push in flight — name the state instead of a blank
+    // window (mirrors the Orders window's named loading state).
     return (
-      <div style={{ display: "grid", placeItems: "center", height: "100%" }} />
+      <div
+        style={{
+          display: "grid",
+          placeItems: "center",
+          height: "100%",
+          color: "var(--text-muted)",
+          fontSize: 13,
+        }}
+      >
+        {t("setup_loading")}
+      </div>
     );
   }
 
@@ -363,7 +376,17 @@ export function SetupWindow() {
               letterSpacing: "-0.01em",
             }}
           >
-            {appName(locale)}
+            {appName(locale)}{" "}
+            <span
+              style={{
+                fontSize: 12,
+                fontWeight: 600,
+                opacity: 0.55,
+                letterSpacing: 0,
+              }}
+            >
+              v{APP_VERSION}
+            </span>
           </h1>
           <button
             className="btn btn-ghost btn-icon"
@@ -453,51 +476,6 @@ export function SetupWindow() {
           </div>
         </div>
 
-        {/* sync region override — compact single line; full explanation
-            lives in the hover tooltip so it never costs vertical space */}
-        <div
-          className="card"
-          style={{
-            marginTop: 8,
-            padding: "7px 14px",
-            display: "flex",
-            alignItems: "center",
-            gap: 12,
-          }}
-          title={t("region_hint")}
-        >
-          <span className="caption" style={{ flex: 1, minWidth: 0 }}>
-            {t("region_label")}
-          </span>
-          <select
-            className="select"
-            style={{ width: 180, flexShrink: 0 }}
-            value={settings.sync_region}
-            aria-label={t("region_label")}
-            title={t("region_hint")}
-            onChange={(e) => {
-              // Read synchronously — React restores a controlled <select>
-              // to its prop value before the api() promise resolves.
-              const value = e.target.value as SyncRegion;
-              void api().then((b) => b.set_sync_region(value));
-            }}
-          >
-            <option value="detect">
-              {boundaries
-                ? t(
-                    "region_auto_detected",
-                    regionName(t, boundaries.detectedRegion),
-                  )
-                : t("region_auto")}
-            </option>
-            {REGION_OPTIONS.map((key) => (
-              <option key={key} value={key}>
-                {regionName(t, key)}
-              </option>
-            ))}
-          </select>
-        </div>
-
         {/* battle time picker */}
         <section
           className="card"
@@ -564,16 +542,23 @@ export function SetupWindow() {
           </div>
         </section>
 
-        {/* timer size */}
+        {/* display group — everything that shapes the live overlay surface
+            (scale, frame-rate cap, show-ms) under one heading; "Timer Size"
+            alone mislabelled the frame-rate and ms rows. Mirrors the
+            Android/Apple display groups. */}
         <section
           className="card"
           style={{ marginTop: 8, padding: "10px 16px 4px" }}
         >
-          <h2 style={{ margin: 0, fontSize: 13, fontWeight: 700 }}>
-            {t("timer_size")}
+          <h2 style={{ margin: 0, fontSize: 14, fontWeight: 700 }}>
+            {t("display_section_title")}
           </h2>
+          <div className="caption" style={{ marginTop: 8 }}>
+            {t("timer_size")}
+          </div>
           <ScaleSlider
             value={settings.overlay_scale}
+            label={t("timer_size")}
             onPreview={(v) =>
               void api().then((b) => b.set_overlay_scale(v, false))
             }
@@ -619,7 +604,8 @@ export function SetupWindow() {
             </select>
           </div>
           {/* show-ms toggle — off renders MM:SS and the overlay box narrows
-              to hug it (Python picks the no-ms base width). */}
+              to hug it (Python picks the no-ms base width). The whole row
+              is a hit target, not just the 44px switch. */}
           <div
             style={{
               marginTop: 10,
@@ -628,8 +614,12 @@ export function SetupWindow() {
               display: "flex",
               alignItems: "center",
               gap: 12,
+              cursor: "pointer",
             }}
             title={t("show_ms_hint")}
+            onClick={() =>
+              void api().then((b) => b.set_show_ms(!settings.show_ms))
+            }
           >
             <span className="caption" style={{ flex: 1, minWidth: 0 }}>
               {t("show_ms_label")}
@@ -639,9 +629,12 @@ export function SetupWindow() {
               role="switch"
               aria-checked={settings.show_ms}
               aria-label={t("show_ms_label")}
-              onClick={() =>
-                void api().then((b) => b.set_show_ms(!settings.show_ms))
-              }
+              onClick={(e) => {
+                // The row handles the toggle; stop the bubble so a direct
+                // switch click doesn't fire it twice.
+                e.stopPropagation();
+                void api().then((b) => b.set_show_ms(!settings.show_ms));
+              }}
             />
           </div>
         </section>
@@ -651,7 +644,14 @@ export function SetupWindow() {
           className="card"
           style={{ marginTop: 8, padding: "10px 16px 12px" }}
         >
-          <div style={{ display: "flex", alignItems: "center" }}>
+          <div
+            style={{ display: "flex", alignItems: "center", cursor: "pointer" }}
+            onClick={() =>
+              void api().then((b) =>
+                b.set_advanced_mode(!settings.advanced_mode_enabled),
+              )
+            }
+          >
             <h2 style={{ flex: 1, margin: 0, fontSize: 14, fontWeight: 700 }}>
               {t("advanced_mode")}
             </h2>
@@ -660,11 +660,13 @@ export function SetupWindow() {
               role="switch"
               aria-checked={settings.advanced_mode_enabled}
               aria-label={t("advanced_mode")}
-              onClick={() =>
+              onClick={(e) => {
+                // Row-level handler owns the toggle; see show-ms row.
+                e.stopPropagation();
                 void api().then((b) =>
                   b.set_advanced_mode(!settings.advanced_mode_enabled),
-                )
-              }
+                );
+              }}
             />
           </div>
           <p
@@ -686,6 +688,8 @@ export function SetupWindow() {
           >
             {([0, 1] as const).map((i) => {
               const parsed = parseOne(offsetTexts[i]);
+              const invalid =
+                settings.advanced_mode_enabled && parsed === "invalid";
               return (
                 <label key={i}>
                   <div
@@ -709,10 +713,12 @@ export function SetupWindow() {
                     )}
                   </div>
                   <input
-                    className="input"
+                    className={invalid ? "input input-error" : "input"}
                     inputMode="numeric"
                     placeholder={t("offset_placeholder")}
                     disabled={!settings.advanced_mode_enabled}
+                    aria-invalid={invalid}
+                    aria-describedby={invalid ? "offset-error" : undefined}
                     value={offsetTexts[i]}
                     onChange={(e) => {
                       const next: [string, string] = [...offsetTexts];
@@ -726,8 +732,9 @@ export function SetupWindow() {
               );
             })}
           </div>
-          {offsetError && (
+          {settings.advanced_mode_enabled && offsetError && (
             <p
+              id="offset-error"
               style={{
                 margin: "8px 0 0",
                 fontSize: 12,
@@ -738,6 +745,57 @@ export function SetupWindow() {
             </p>
           )}
         </section>
+
+        {/* sync region override — grouped with the sync body sentence below
+            so the network story reads in one place (the advanced picker no
+            longer sits above the battle-time input, the screen's single
+            most important control). Compact single line; full explanation
+            lives in the hover tooltip so it never costs vertical space. */}
+        <div
+          className="card"
+          style={{
+            marginTop: 8,
+            padding: "7px 14px",
+            display: "flex",
+            alignItems: "center",
+            gap: 12,
+          }}
+          title={t("region_hint")}
+        >
+          <span className="caption" style={{ flex: 1, minWidth: 0 }}>
+            {t("region_label")}
+          </span>
+          <select
+            className="select"
+            // width:auto sizes to the longest region name — a fixed width
+            // clipped long detected labels like 自動（中國大陸） (same fix
+            // the orders category select already carries).
+            style={{ width: "auto", maxWidth: 240, flexShrink: 0 }}
+            value={settings.sync_region}
+            aria-label={t("region_label")}
+            title={t("region_hint")}
+            onChange={(e) => {
+              // Read synchronously — React restores a controlled <select>
+              // to its prop value before the api() promise resolves.
+              const value = e.target.value as SyncRegion;
+              void api().then((b) => b.set_sync_region(value));
+            }}
+          >
+            <option value="detect">
+              {boundaries
+                ? t(
+                    "region_auto_detected",
+                    regionName(t, boundaries.detectedRegion),
+                  )
+                : t("region_auto")}
+            </option>
+            {REGION_OPTIONS.map((key) => (
+              <option key={key} value={key}>
+                {regionName(t, key)}
+              </option>
+            ))}
+          </select>
+        </div>
 
         {/* sync body */}
         <p
@@ -782,6 +840,7 @@ export function SetupWindow() {
             {resyncInFlight ? t("resync_in_flight") : t("resync")}
           </button>
         </div>
+        {/* Opens the order tracker in its own pywebview window. */}
         <button
           className="btn btn-ghost"
           style={{ width: "100%", marginTop: 8, height: 40 }}
@@ -794,17 +853,7 @@ export function SetupWindow() {
             nudges the displayed time, never the box geometry */}
         <section className="card" style={{ marginTop: 8, padding: "6px 16px" }}>
           <button
-            className="btn"
-            style={{
-              width: "100%",
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              height: "auto",
-              padding: "6px 0",
-              background: "none",
-              justifyContent: "flex-start",
-            }}
+            className="disclosure-row"
             aria-expanded={calibOpen}
             onClick={() => setCalibOpen((v) => !v)}
           >
@@ -814,7 +863,7 @@ export function SetupWindow() {
                 fontSize: 11,
                 color: "var(--text-faint)",
                 transform: calibOpen ? "rotate(90deg)" : "none",
-                transition: "transform 120ms",
+                transition: "transform var(--duration-fast) var(--ease-out)",
               }}
             >
               ▶
@@ -842,6 +891,7 @@ export function SetupWindow() {
               <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
                 <input
                   type="range"
+                  className="range"
                   style={{ flex: 1 }}
                   min={-CALIBRATION_MS_LIMIT}
                   max={CALIBRATION_MS_LIMIT}

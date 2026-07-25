@@ -44,7 +44,9 @@
   dragging updates `SharedRemoteClock.setCalibrationMs` live and persists
   to `ConfigStore.calibrationMs` on release. Default 0 on every device —
   there is no emulator-specific seed or special compensation logic.
-- **Overlay frame-rate cap** card (`FrameRateCard`) — an
+- **Overlay frame-rate cap** (`FrameRateSection`, inside the grouped
+  `DisplayCard` — one Display card holds the scale slider, frame rate,
+  and show-ms with hairline dividers) — an
   `ExposedDropdownMenuBox` picker, default *Smooth* (`0`). *Smooth* keeps
   the 100 Hz centisecond tick; presets `10 / 15 / 30 / 60 / 120` fps (via
   `SessionTimeline.sanitizeOverlayFps`) throttle `SharedRemoteClock`'s
@@ -53,7 +55,7 @@
   `SharedRemoteClock` singleton resets to `0` on a fresh service process,
   so **both `MainActivity` and `OverlayService` re-seed it from the pref
   in `onCreate`** (same pattern as calibration).
-- **Show-ms toggle** card (`ShowMsCard`) — a `Switch`, default on. Off →
+- **Show-ms toggle** (also inside `DisplayCard`) — a `Switch`, default on. Off →
   `SessionTimeline.formatRemaining(..., showCentiseconds = false)` drops
   the `:CC` field for a compact `MM:SS`. The overlay box is WRAP_CONTENT
   so it auto-hugs the shorter line; `OverlayService` seeds `showMs` from
@@ -242,5 +244,32 @@ adb install -r mobile\android\app\build\outputs\apk\debug\app-debug.apk
 3. (Optional) Tap the top-right sun/moon to switch theme.
 4. Pick the battle start time via the three pickers.
 5. Tap **Start overlay timer** or **Open full-screen timer**.
-6. If overlay permission is missing, Android opens the permission screen —
-   return to the app and tap **Start overlay timer** again.
+6. If overlay permission is missing, a rationale dialog explains the
+   "Display over other apps" redirect first; after allowing it in system
+   settings, returning to the app **auto-continues the launch**
+   (`awaitingOverlayPermission` one-shot flag checked in `onResume`).
+
+## Notification & Fullscreen Behaviour
+
+- The foreground-service notification is live: tapping it returns to
+  `MainActivity` (`FLAG_ACTIVITY_SINGLE_TOP`), and a **Stop** action ends
+  the overlay from the shade (`OverlayService.ACTION_STOP`, handled at
+  the top of `onStartCommand`, returns `START_NOT_STICKY` so a stop
+  Intent is never re-delivered as a phantom session). `setOngoing(true)`.
+- `FullscreenTimerActivity` is fully immersive: system bars hidden via
+  `WindowInsetsControllerCompat` with transient swipe reveal, so the
+  corner offset labels never collide with the gesture pill in landscape.
+- The fullscreen readout scales to fill the screen width (mirroring the
+  iOS fullscreen surface) rather than using a fixed sp size, which would
+  look tiny on tablets and emulators. `refitTimerText` measures the
+  current text once at a reference size with a copy of the view's paint
+  and scales linearly (tabular digits + em letter spacing make width
+  linear in size — the pure math is the file-level
+  `fitTimerTextSizePx`). Refits happen only on real window size changes,
+  display-cutout inset changes, and digit-count changes (the WAITING
+  minutes field growing/shrinking past 2 digits) — never per tick.
+  Height is capped at half the window; 24dp side padding plus the cutout
+  insets keep digits clear of landscape notches.
+- The manifest opts into predictive back
+  (`android:enableOnBackInvokedCallback="true"`); no activity overrides
+  back, so the system animation just works.

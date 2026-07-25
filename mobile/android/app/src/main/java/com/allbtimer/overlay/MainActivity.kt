@@ -27,12 +27,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DarkMode
@@ -41,7 +44,9 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.SettingsBrightness
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -69,14 +74,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.os.LocaleListCompat
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -103,6 +114,11 @@ import kotlin.math.roundToInt
 class MainActivity : AppCompatActivity() {
     private lateinit var configStore: ConfigStore
     private var pendingOverlayStart = false
+    // One-shot flag: set when we send the user to the "Display over other
+    // apps" settings screen so onResume can continue the launch the moment
+    // they come back with the permission granted (without it the redirect
+    // dead-ends and the user has to find Start again).
+    private var awaitingOverlayPermission = false
 
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -114,6 +130,16 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Edge-to-edge: the setup gradient runs behind the transparent
+        // status/navigation bars (the Compose column keeps its own
+        // statusBars/navigationBars padding). Without this the bars sat on
+        // the solid window colour and cut a visible seam above the gradient.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
         configStore = ConfigStore(this)
         applyStoredLocaleIfNeeded()
         applyTheme(configStore.themeMode)
@@ -169,9 +195,25 @@ class MainActivity : AppCompatActivity() {
         AppCompatDelegate.setDefaultNightMode(nightMode)
     }
 
+    override fun onResume() {
+        super.onResume()
+        // Returning from the overlay-permission settings screen: continue
+        // the interrupted launch automatically if the permission is now
+        // granted. One-shot — returning without granting just cancels.
+        if (awaitingOverlayPermission) {
+            awaitingOverlayPermission = false
+            if (Settings.canDrawOverlays(this)) {
+                startOverlayFlow(configStore.load())
+            }
+        }
+    }
+
     private fun startOverlayFlow(config: TimerConfig) {
         configStore.save(config)
         if (!Settings.canDrawOverlays(this)) {
+            // The composable has already shown the rationale dialog by the
+            // time this runs (see NanahoTimerScreen's permission prompt).
+            awaitingOverlayPermission = true
             startActivity(
                 Intent(
                     Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
@@ -231,16 +273,34 @@ private val LANGUAGE_OPTIONS = listOf(
     LanguageOption("ja", "日本語"),
 )
 
+// Both schemes fill in the secondary / tertiary / error / surface-variant
+// roles explicitly: with only primary defined, Material3 falls back to the
+// stock baseline purple for Switch tracks, ripples, and error text, which
+// clashes with the blue brand palette.
 private val LightColors = lightColorScheme(
     primary = Color(0xFF2563EB),
     onPrimary = Color.White,
     primaryContainer = Color(0xFFDBE7FF),
     onPrimaryContainer = Color(0xFF0E2A75),
+    secondary = Color(0xFF54627F),
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFE2E9F6),
+    onSecondaryContainer = Color(0xFF243350),
+    tertiary = Color(0xFF7B5CD6),
+    onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFEDE6FF),
+    onTertiaryContainer = Color(0xFF31215F),
+    error = Color(0xFFB42318),
+    onError = Color.White,
+    errorContainer = Color(0xFFFDE2E2),
+    onErrorContainer = Color(0xFF8A1F1F),
     background = Color(0xFFF4F7FF),
     surface = Color(0xFFFFFFFF),
     onSurface = Color(0xFF182033),
+    surfaceVariant = Color(0xFFE7EDF9),
     onSurfaceVariant = Color(0xFF54627F),
     outline = Color(0xFFD9E3F8),
+    outlineVariant = Color(0xFFE5EDFB),
 )
 
 private val DarkColors = darkColorScheme(
@@ -248,15 +308,31 @@ private val DarkColors = darkColorScheme(
     onPrimary = Color(0xFF06122B),
     primaryContainer = Color(0xFF1E3A8A),
     onPrimaryContainer = Color(0xFFDBE7FF),
+    secondary = Color(0xFFA9B5CD),
+    onSecondary = Color(0xFF1C2537),
+    secondaryContainer = Color(0xFF2B354A),
+    onSecondaryContainer = Color(0xFFD8E1F3),
+    tertiary = Color(0xFFC3B2F2),
+    onTertiary = Color(0xFF2B1A5E),
+    tertiaryContainer = Color(0xFF413173),
+    onTertiaryContainer = Color(0xFFE9E1FF),
+    error = Color(0xFFF0B6B6),
+    onError = Color(0xFF3A1212),
+    errorContainer = Color(0xFF4A1F1F),
+    onErrorContainer = Color(0xFFF0B6B6),
     background = Color(0xFF0D111A),
     surface = Color(0xFF161B26),
     onSurface = Color(0xFFE4ECFB),
+    surfaceVariant = Color(0xFF232B3D),
     onSurfaceVariant = Color(0xFFA9B5CD),
     outline = Color(0xFF2A3448),
+    outlineVariant = Color(0xFF222B3E),
 )
 
+// `internal` (not private): the Roborazzi JVM screenshot tests render these
+// stable card composables directly — same module, no public API surface.
 @Composable
-private fun NanahoTimerTheme(useDark: Boolean, content: @Composable () -> Unit) {
+internal fun NanahoTimerTheme(useDark: Boolean, content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = if (useDark) DarkColors else LightColors,
         content = content,
@@ -393,6 +469,10 @@ private fun NanahoTimerScreen(
 
     var invalidTime by remember { mutableStateOf(false) }
 
+    // Config held while the overlay-permission rationale dialog is up —
+    // non-null means the dialog is showing for this pending start.
+    var overlayPermissionPrompt by remember { mutableStateOf<TimerConfig?>(null) }
+
     val resyncStartedLabel = stringResource(R.string.status_resync_started)
 
     fun currentConfig(): TimerConfig? {
@@ -417,6 +497,21 @@ private fun NanahoTimerScreen(
     }
 
     NanahoTimerTheme(useDark = useDark) {
+        // Status/navigation-bar icon contrast must follow the in-app theme
+        // choice, not just the system night mode -- the bars are transparent
+        // (edge-to-edge) so the gradient behind them decides legibility.
+        // Keyed to `useDark`: the screen recomposes on every sync-status
+        // emission, and re-writing identical insets flags each time is
+        // wasted work.
+        val view = LocalView.current
+        if (!view.isInEditMode) {
+            LaunchedEffect(useDark) {
+                val window = (view.context as android.app.Activity).window
+                val insets = WindowCompat.getInsetsController(window, view)
+                insets.isAppearanceLightStatusBars = !useDark
+                insets.isAppearanceLightNavigationBars = !useDark
+            }
+        }
         // Layered gradient instead of a flat surface. Static brush,
         // so no per-frame cost.
         val backgroundBrush = if (useDark) {
@@ -428,11 +523,33 @@ private fun NanahoTimerScreen(
                 listOf(Color(0xFFEAF2FF), Color(0xFFF6EEFC)),
             )
         }
+        // Overlay-permission rationale: explain the system-settings redirect
+        // (and that the timer auto-starts on return) before sending a
+        // first-run user out of the app cold.
+        overlayPermissionPrompt?.let { cfg ->
+            AlertDialog(
+                onDismissRequest = { overlayPermissionPrompt = null },
+                title = { Text(stringResource(R.string.overlay_permission_rationale_title)) },
+                text = { Text(stringResource(R.string.overlay_permission_rationale_body)) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        overlayPermissionPrompt = null
+                        onStartOverlay(cfg)
+                    }) { Text(stringResource(R.string.overlay_permission_rationale_confirm)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { overlayPermissionPrompt = null }) {
+                        Text(stringResource(R.string.overlay_permission_rationale_cancel))
+                    }
+                },
+            )
+        }
         Box(modifier = Modifier.fillMaxSize().background(backgroundBrush)) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .statusBarsPadding()
+                    .navigationBarsPadding()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 18.dp, vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -441,7 +558,11 @@ private fun NanahoTimerScreen(
                     // Cap the content column so tablets read as a centred
                     // sheet of controls instead of edge-to-edge fields.
                     modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth(),
+                    // One spacing rhythm for the whole sheet instead of a
+                    // hand-placed Spacer between every card.
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
+                Column {
                     HeaderRow(
                         title = stringResource(R.string.app_title),
                         currentLocaleTag = currentLocaleTag,
@@ -452,158 +573,139 @@ private fun NanahoTimerScreen(
                             onThemeSelected(mode)
                         },
                     )
-
                     Spacer(Modifier.height(8.dp))
-
                     SubtitleAndPill(
                         subtitle = stringResource(R.string.app_subtitle),
                         status = status,
                         useDark = useDark,
                     )
+                }
 
-                    Spacer(Modifier.height(14.dp))
+                InfoCard(
+                    title = stringResource(R.string.current_timezone_value, ZoneId.systemDefault().id),
+                    body = { LiveClockText() },
+                    permissionHint = if (Settings.canDrawOverlays(context))
+                        stringResource(R.string.overlay_permission_ready)
+                    else
+                        stringResource(R.string.overlay_permission_missing),
+                )
 
-                    InfoCard(
-                        title = stringResource(R.string.current_timezone_value, ZoneId.systemDefault().id),
-                        body = { LiveClockText() },
-                        permissionHint = if (Settings.canDrawOverlays(context))
-                            stringResource(R.string.overlay_permission_ready)
-                        else
-                            stringResource(R.string.overlay_permission_missing),
-                    )
+                BattleTimeCard(
+                    hour = hour, onHourChange = { hour = it; publishBattleTimeLive() },
+                    minute = minute, onMinuteChange = { minute = it; publishBattleTimeLive() },
+                    meridiem = meridiem, onMeridiemChange = { meridiem = it; publishBattleTimeLive() },
+                )
 
-                    Spacer(Modifier.height(14.dp))
+                DisplayCard(
+                    scalePercent = overlayScale,
+                    onScaleChange = { value ->
+                        overlayScale = value
+                        OverlayScaleBus.publish(value.roundToInt())
+                    },
+                    onScaleChangeFinished = {
+                        configStore.overlayScale = overlayScale.roundToInt()
+                    },
+                    overlayFps = overlayFps,
+                    onFpsSelected = { value ->
+                        overlayFps = value
+                        // Discrete choice: apply to the shared clock live and
+                        // persist immediately (no drag-release deferral).
+                        SharedRemoteClock.setOverlayFps(value)
+                        configStore.overlayFps = value
+                    },
+                    showMs = showMs,
+                    onShowMsChange = { value ->
+                        showMs = value
+                        configStore.showMs = value
+                        // Live: a running overlay re-renders + re-centres.
+                        OverlayShowMsBus.publish(value)
+                    },
+                )
 
-                    BattleTimeCard(
-                        hour = hour, onHourChange = { hour = it; publishBattleTimeLive() },
-                        minute = minute, onMinuteChange = { minute = it; publishBattleTimeLive() },
-                        meridiem = meridiem, onMeridiemChange = { meridiem = it; publishBattleTimeLive() },
-                    )
+                AdvancedModeCard(
+                    enabled = advancedModeEnabled,
+                    onEnabledChange = {
+                        advancedModeEnabled = it
+                        // Live: a running overlay shows/hides its corner
+                        // readouts (and resizes the main timer) immediately.
+                        publishOffsetsLive()
+                    },
+                    offsetOne = offsetOne,
+                    onOffsetOneChange = {
+                        offsetOne = it
+                        offsetsInvalid = false
+                        publishOffsetsLive()
+                    },
+                    offsetTwo = offsetTwo,
+                    onOffsetTwoChange = {
+                        offsetTwo = it
+                        offsetsInvalid = false
+                        publishOffsetsLive()
+                    },
+                    invalid = offsetsInvalid,
+                    battleTime = runCatching {
+                        SessionTimeline.composeBattleTime(hour, minute, meridiem)
+                    }.getOrDefault(SessionTimeline.defaultBattleTime()),
+                )
 
-                    Spacer(Modifier.height(14.dp))
+                SyncRegionCard(
+                    region = syncRegion,
+                    onRegionSelected = { region ->
+                        syncRegion = region
+                        onSyncRegionSelected(region)
+                    },
+                )
 
-                    OverlayScaleCard(
-                        scalePercent = overlayScale,
-                        onScaleChange = { value ->
-                            overlayScale = value
-                            OverlayScaleBus.publish(value.roundToInt())
-                        },
-                        onScaleChangeFinished = {
-                            configStore.overlayScale = overlayScale.roundToInt()
-                        },
-                    )
+                StatusBlock(
+                    status = status,
+                    overrideText = statusOverride?.first,
+                    invalidTime = invalidTime,
+                )
 
-                    Spacer(Modifier.height(14.dp))
+                ActionButtons(
+                    onStart = {
+                        currentConfig()?.let { cfg ->
+                            if (!Settings.canDrawOverlays(context)) {
+                                // Explain the redirect before dumping the
+                                // user into system settings cold.
+                                overlayPermissionPrompt = cfg
+                            } else {
+                                onStartOverlay(cfg)
+                            }
+                        }
+                    },
+                    onFullscreen = { currentConfig()?.let { onOpenFullscreen(it) } },
+                    onStop = onStopOverlay,
+                    onResync = {
+                        statusOverride = resyncStartedLabel to (SystemClock.elapsedRealtime() + 4_000L)
+                        onResync()
+                    },
+                )
 
-                    FrameRateCard(
-                        overlayFps = overlayFps,
-                        onFpsSelected = { value ->
-                            overlayFps = value
-                            // Discrete choice: apply to the shared clock live and
-                            // persist immediately (no drag-release deferral).
-                            SharedRemoteClock.setOverlayFps(value)
-                            configStore.overlayFps = value
-                        },
-                    )
+                CalibrationCard(
+                    calibrationMs = calibrationMs,
+                    onCalibrationChange = { value ->
+                        calibrationMs = value
+                        // Live: the single shared clock updates immediately,
+                        // so a running overlay/fullscreen shifts in real time.
+                        SharedRemoteClock.setCalibrationMs(value)
+                    },
+                    onCalibrationChangeFinished = { configStore.calibrationMs = calibrationMs },
+                    onReset = {
+                        calibrationMs = 0L
+                        SharedRemoteClock.setCalibrationMs(0L)
+                        configStore.calibrationMs = 0L
+                    },
+                )
 
-                    Spacer(Modifier.height(14.dp))
-
-                    ShowMsCard(
-                        showMs = showMs,
-                        onShowMsChange = { value ->
-                            showMs = value
-                            configStore.showMs = value
-                            // Live: a running overlay re-renders + re-centres.
-                            OverlayShowMsBus.publish(value)
-                        },
-                    )
-
-                    Spacer(Modifier.height(14.dp))
-
-                    AdvancedModeCard(
-                        enabled = advancedModeEnabled,
-                        onEnabledChange = {
-                            advancedModeEnabled = it
-                            // Live: a running overlay shows/hides its corner
-                            // readouts (and resizes the main timer) immediately.
-                            publishOffsetsLive()
-                        },
-                        offsetOne = offsetOne,
-                        onOffsetOneChange = {
-                            offsetOne = it
-                            offsetsInvalid = false
-                            publishOffsetsLive()
-                        },
-                        offsetTwo = offsetTwo,
-                        onOffsetTwoChange = {
-                            offsetTwo = it
-                            offsetsInvalid = false
-                            publishOffsetsLive()
-                        },
-                        invalid = offsetsInvalid,
-                        battleTime = runCatching {
-                            SessionTimeline.composeBattleTime(hour, minute, meridiem)
-                        }.getOrDefault(SessionTimeline.defaultBattleTime()),
-                    )
-
-                    Spacer(Modifier.height(14.dp))
-
-                    SyncRegionCard(
-                        region = syncRegion,
-                        onRegionSelected = { region ->
-                            syncRegion = region
-                            onSyncRegionSelected(region)
-                        },
-                    )
-
-                    Spacer(Modifier.height(14.dp))
-
-                    StatusBlock(
-                        status = status,
-                        overrideText = statusOverride?.first,
-                        invalidTime = invalidTime,
-                    )
-
-                    Spacer(Modifier.height(14.dp))
-
-                    ActionButtons(
-                        onStart = { currentConfig()?.let { onStartOverlay(it) } },
-                        onFullscreen = { currentConfig()?.let { onOpenFullscreen(it) } },
-                        onStop = onStopOverlay,
-                        onResync = {
-                            statusOverride = resyncStartedLabel to (SystemClock.elapsedRealtime() + 4_000L)
-                            onResync()
-                        },
-                    )
-
-                    Spacer(Modifier.height(14.dp))
-
-                    CalibrationCard(
-                        calibrationMs = calibrationMs,
-                        onCalibrationChange = { value ->
-                            calibrationMs = value
-                            // Live: the single shared clock updates immediately,
-                            // so a running overlay/fullscreen shifts in real time.
-                            SharedRemoteClock.setCalibrationMs(value)
-                        },
-                        onCalibrationChangeFinished = { configStore.calibrationMs = calibrationMs },
-                        onReset = {
-                            calibrationMs = 0L
-                            SharedRemoteClock.setCalibrationMs(0L)
-                            configStore.calibrationMs = 0L
-                        },
-                    )
-
-                    Spacer(Modifier.height(14.dp))
-
-                    Text(
-                        text = stringResource(
-                            if (TimerTypefaces.bundledFontAvailable(context)) R.string.font_bundled
-                            else R.string.font_fallback,
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                Text(
+                    text = stringResource(
+                        if (TimerTypefaces.bundledFontAvailable(context)) R.string.font_bundled
+                        else R.string.font_fallback,
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 }
             }
         }
@@ -619,13 +721,22 @@ private fun HeaderRow(
     onThemeSelected: (String) -> Unit,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f),
-        )
+        Row(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.alignByBaseline(),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = "v" + BuildConfig.VERSION_NAME,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.alignByBaseline(),
+            )
+        }
         ThemeToggleButton(themeMode = themeMode, onThemeSelected = onThemeSelected)
         Spacer(Modifier.width(4.dp))
         LanguageMenuButton(currentTag = currentLocaleTag, onLocaleSelected = onLocaleSelected)
@@ -682,9 +793,9 @@ private fun LanguageMenuButton(currentTag: String, onLocaleSelected: (String) ->
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             // The full LANGUAGE_OPTIONS list is rendered every time; nothing
-            // filters by what's "typed". This is the explicit fix for the
-            // AutoCompleteTextView bug where picking 繁體中文 collapsed
-            // the menu to just the typed Chinese.
+            // filters by what's "typed". This avoids the AutoCompleteTextView
+            // pitfall where picking 繁體中文 would collapse the menu to just
+            // the typed Chinese.
             LANGUAGE_OPTIONS.forEach { option ->
                 DropdownMenuItem(
                     text = {
@@ -718,7 +829,7 @@ private fun SubtitleAndPill(subtitle: String, status: ClockStatus, useDark: Bool
 }
 
 @Composable
-private fun SyncPill(status: ClockStatus, useDark: Boolean) {
+internal fun SyncPill(status: ClockStatus, useDark: Boolean) {
     val (label, bg, fg) = pillFor(status, useDark)
     val animBg by animateColorAsState(targetValue = bg, label = "pill_bg")
     Box(
@@ -778,17 +889,22 @@ private fun SetupCard(content: @Composable ColumnScope.() -> Unit) {
 
 /**
  * Shared section-title style for the setup cards. One composable so the
- * four card headers (battle time, timer size, advanced mode, sync region)
- * can never drift apart in size, weight, or colour. ``titleMedium`` reads
+ * card headers (battle time, display, advanced mode, sync region) can
+ * never drift apart in size, weight, or colour. ``titleMedium`` reads
  * as a proper section title above the muted ``onSurfaceVariant`` body
  * copy, giving each card a clear three-tier hierarchy (title -> value /
- * accent -> body).
+ * accent -> body). Subsections inside a grouped card pass
+ * ``MaterialTheme.typography.titleSmall`` -- one tier down, same voice.
  */
 @Composable
-private fun SectionTitle(text: String, modifier: Modifier = Modifier) {
+private fun SectionTitle(
+    text: String,
+    modifier: Modifier = Modifier,
+    style: TextStyle = MaterialTheme.typography.titleMedium,
+) {
     Text(
         text = text,
-        style = MaterialTheme.typography.titleMedium,
+        style = style,
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.onSurface,
         modifier = modifier,
@@ -796,21 +912,33 @@ private fun SectionTitle(text: String, modifier: Modifier = Modifier) {
 }
 
 /**
- * Overlay-size slider mirroring the Windows overlay menu's 50-300 %
- * scale control. Dragging resizes a running overlay live (via
- * [OverlayScaleBus]); the value persists when the drag ends.
+ * The setup screen's display group: overlay scale, frame-rate cap, and
+ * show-ms in ONE card (mirrors the Windows setup's display card) instead
+ * of three stacked single-control cards. Subsections separated by hairline
+ * dividers; each control keeps its existing live-update semantics.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun OverlayScaleCard(
+private fun DisplayCard(
     scalePercent: Float,
     onScaleChange: (Float) -> Unit,
     onScaleChangeFinished: () -> Unit,
+    overlayFps: Int,
+    onFpsSelected: (Int) -> Unit,
+    showMs: Boolean,
+    onShowMsChange: (Boolean) -> Unit,
 ) {
     SetupCard {
+        SectionTitle(text = stringResource(R.string.display_section_title))
+        Spacer(Modifier.height(10.dp))
+
+        // Overlay size: dragging resizes a running overlay live (via
+        // [OverlayScaleBus]); the value persists when the drag ends.
         Row(verticalAlignment = Alignment.CenterVertically) {
             SectionTitle(
                 text = stringResource(R.string.overlay_scale_label),
                 modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleSmall,
             )
             Text(
                 stringResource(R.string.overlay_scale_value, scalePercent.roundToInt()),
@@ -835,94 +963,31 @@ private fun OverlayScaleCard(
             // feel as the Windows slider without free-floating values.
             steps = (OverlayHudView.SCALE_MAX_PERCENT - OverlayHudView.SCALE_MIN_PERCENT) / 5 - 1,
         )
-    }
-}
 
-/**
- * Overlay frame-rate cap picker. ``Smooth`` (0) keeps the 100 Hz tick;
- * a preset throttles the overlay redraw to save power. Mirrors the
- * Windows setup picker and iOS PiP frame-rate field. Applies to the
- * single shared clock immediately on selection.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun FrameRateCard(
-    overlayFps: Int,
-    onFpsSelected: (Int) -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    val smoothLabel = stringResource(R.string.frame_rate_smooth)
-    // Resolve every option label in composable scope (stringResource is a
-    // @Composable), then index by value in the plain dropdown lambdas.
-    val options = listOf(SessionTimeline.OVERLAY_FPS_SMOOTH) + SessionTimeline.OVERLAY_FPS_PRESETS
-    val labels = options.associateWith { fps ->
-        if (fps <= 0) smoothLabel else stringResource(R.string.frame_rate_value, fps)
-    }
-    SetupCard {
-        SectionTitle(text = stringResource(R.string.frame_rate_label))
-        Spacer(Modifier.height(4.dp))
-        Text(
-            stringResource(R.string.frame_rate_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         Spacer(Modifier.height(10.dp))
-        ExposedDropdownMenuBox(
-            expanded = expanded,
-            onExpandedChange = { expanded = !expanded },
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            OutlinedTextField(
-                value = labels[overlayFps] ?: smoothLabel,
-                onValueChange = {},
-                readOnly = true,
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-                modifier = Modifier.menuAnchor().fillMaxWidth(),
-            )
-            DropdownMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false },
-                modifier = Modifier.heightIn(max = 360.dp),
-            ) {
-                options.forEach { option ->
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                labels[option] ?: smoothLabel,
-                                fontWeight = if (option == overlayFps) FontWeight.Bold else FontWeight.Normal,
-                            )
-                        },
-                        onClick = {
-                            onFpsSelected(option)
-                            expanded = false
-                        },
-                    )
-                }
-            }
-        }
-    }
-}
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Spacer(Modifier.height(10.dp))
 
-/**
- * "Show ms" toggle card. Default ON renders the full MM:SS:CC; OFF drops
- * the centisecond field to MM:SS and the WRAP_CONTENT overlay box
- * re-measures to hug the shorter line, staying top-centred. Mirrors the
- * Windows setup toggle and iOS show-ms toggle.
- */
-@Composable
-private fun ShowMsCard(
-    showMs: Boolean,
-    onShowMsChange: (Boolean) -> Unit,
-) {
-    SetupCard {
+        // Frame-rate cap: ``Smooth`` (0) keeps the 100 Hz tick; a preset
+        // throttles the overlay redraw to save power. Applies to the single
+        // shared clock immediately on selection.
+        FrameRateSection(overlayFps = overlayFps, onFpsSelected = onFpsSelected)
+
+        Spacer(Modifier.height(10.dp))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Spacer(Modifier.height(10.dp))
+
+        // Show-ms: default ON renders the full MM:SS:CC; OFF drops the
+        // centisecond field and the WRAP_CONTENT overlay box re-anchors.
         Row(verticalAlignment = Alignment.CenterVertically) {
             SectionTitle(
                 text = stringResource(R.string.show_ms_label),
                 modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleSmall,
             )
             Switch(checked = showMs, onCheckedChange = onShowMsChange)
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(2.dp))
         Text(
             stringResource(R.string.show_ms_hint),
             style = MaterialTheme.typography.bodySmall,
@@ -930,6 +995,72 @@ private fun ShowMsCard(
         )
     }
 }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FrameRateSection(
+    overlayFps: Int,
+    onFpsSelected: (Int) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val smoothLabel = stringResource(R.string.frame_rate_smooth)
+    // The label map is locale-static; memoise it so the scale-slider drag
+    // (which recomposes the whole DisplayCard per frame) doesn't rebuild
+    // the map + format every fps string on each tick. `getString` (not
+    // composable `stringResource`) so the build can live inside remember.
+    val context = LocalContext.current
+    val options = remember { listOf(SessionTimeline.OVERLAY_FPS_SMOOTH) + SessionTimeline.OVERLAY_FPS_PRESETS }
+    val labels = remember(smoothLabel, context) {
+        options.associateWith { fps ->
+            if (fps <= 0) smoothLabel else context.getString(R.string.frame_rate_value, fps)
+        }
+    }
+    SectionTitle(
+        text = stringResource(R.string.frame_rate_label),
+        style = MaterialTheme.typography.titleSmall,
+    )
+    Spacer(Modifier.height(4.dp))
+    Text(
+        stringResource(R.string.frame_rate_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Spacer(Modifier.height(8.dp))
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { expanded = !expanded },
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        OutlinedTextField(
+            value = labels[overlayFps] ?: smoothLabel,
+            onValueChange = {},
+            readOnly = true,
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            modifier = Modifier.menuAnchor().fillMaxWidth(),
+        )
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.heightIn(max = 360.dp),
+        ) {
+            options.forEach { option ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            labels[option] ?: smoothLabel,
+                            fontWeight = if (option == overlayFps) FontWeight.Bold else FontWeight.Normal,
+                        )
+                    },
+                    onClick = {
+                        onFpsSelected(option)
+                        expanded = false
+                    },
+                )
+            }
+        }
+    }
+}
+
 
 /**
  * Manual-calibration card: a signed millisecond nudge to the *displayed*
@@ -939,7 +1070,7 @@ private fun ShowMsCard(
  * release. Mirrors the Windows collapsible calibration section.
  */
 @Composable
-private fun CalibrationCard(
+internal fun CalibrationCard(
     calibrationMs: Long,
     onCalibrationChange: (Long) -> Unit,
     onCalibrationChangeFinished: () -> Unit,
@@ -1090,7 +1221,7 @@ private fun OffsetPreviewText(offsetText: String, battleTime: String) {
 }
 
 @Composable
-private fun BattleTimeCard(
+internal fun BattleTimeCard(
     hour: String, onHourChange: (String) -> Unit,
     minute: String, onMinuteChange: (String) -> Unit,
     meridiem: String, onMeridiemChange: (String) -> Unit,
@@ -1158,6 +1289,7 @@ private fun AdvancedModeCard(
                     label = stringResource(R.string.offset_one_label),
                     placeholder = stringResource(R.string.offset_placeholder),
                     battleTime = battleTime,
+                    imeAction = ImeAction.Next,
                     modifier = Modifier.weight(1f),
                 )
                 OffsetFieldWithPreview(
@@ -1166,6 +1298,7 @@ private fun AdvancedModeCard(
                     label = stringResource(R.string.offset_two_label),
                     placeholder = stringResource(R.string.offset_placeholder),
                     battleTime = battleTime,
+                    imeAction = ImeAction.Done,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -1174,17 +1307,19 @@ private fun AdvancedModeCard(
                 Text(
                     stringResource(R.string.offset_invalid),
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFFD14343),
+                    color = MaterialTheme.colorScheme.error,
                 )
             }
         }
     }
 }
 
-/// Offset input field with a live two-digit "SS" preview next to the
-/// label. The preview is a leaf composable (``OffsetPreviewText``) so
+/// Offset input field with a live two-digit "SS" preview as the field
+/// suffix. The preview is a leaf composable (``OffsetPreviewText``) so
 /// the 100 Hz clock tick only invalidates the preview ``Text``, not the
-/// ``OutlinedTextField`` or the rest of the setup screen.
+/// ``OutlinedTextField`` or the rest of the setup screen. The suffix
+/// slot keeps the preview at value size next to the number it previews
+/// without crowding the floating label on narrow widths.
 @Composable
 private fun OffsetFieldWithPreview(
     offsetText: String,
@@ -1192,23 +1327,41 @@ private fun OffsetFieldWithPreview(
     label: String,
     placeholder: String,
     battleTime: String,
+    imeAction: ImeAction = ImeAction.Done,
     modifier: Modifier = Modifier,
 ) {
+    // Per-field validity, live while typing — Material's isError border ties
+    // the red state to the field that caused it instead of only a shared
+    // error line appearing far below on the Start attempt.
+    val fieldInvalid = offsetText.trim().let { trimmed ->
+        if (trimmed.isEmpty()) {
+            false
+        } else {
+            val ms = trimmed.toLongOrNull()
+            ms == null ||
+                ms < -SessionTimeline.OFFSET_MS_LIMIT_MS ||
+                ms > SessionTimeline.OFFSET_MS_LIMIT_MS
+        }
+    }
+    val focusManager = LocalFocusManager.current
     OutlinedTextField(
         value = offsetText,
         onValueChange = onOffsetTextChange,
-        label = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(label, style = MaterialTheme.typography.labelSmall)
-                OffsetPreviewText(offsetText = offsetText, battleTime = battleTime)
-            }
-        },
+        label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+        suffix = { OffsetPreviewText(offsetText = offsetText, battleTime = battleTime) },
         placeholder = { Text(placeholder) },
         singleLine = true,
+        isError = fieldInvalid,
+        // Offsets are SIGNED (±1 h). Compose has no KeyboardType for
+        // TYPE_NUMBER_FLAG_SIGNED and the plain Number pad hides the minus
+        // key on some IMEs, which would make negative offsets untypeable --
+        // keep the default keyboard, mirroring iOS's .numbersAndPunctuation.
+        // Next hops to the sibling offset field; Done dismisses the IME.
+        keyboardOptions = KeyboardOptions(imeAction = imeAction),
+        keyboardActions = KeyboardActions(
+            onNext = { focusManager.moveFocus(FocusDirection.Next) },
+            onDone = { focusManager.clearFocus() },
+        ),
         modifier = modifier,
     )
 }
@@ -1369,12 +1522,16 @@ private fun StatusBlock(status: ClockStatus, overrideText: String?, invalidTime:
     Text(
         text = text,
         style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        // An invalid battle time is an error the user must act on --
+        // rendered in the error role so it cannot be mistaken for the
+        // routine muted sync copy.
+        color = if (invalidTime) MaterialTheme.colorScheme.error
+        else MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
 
 @Composable
-private fun ActionButtons(
+internal fun ActionButtons(
     onStart: () -> Unit,
     onFullscreen: () -> Unit,
     onStop: () -> Unit,
@@ -1396,7 +1553,15 @@ private fun ActionButtons(
             Text(stringResource(R.string.open_fullscreen_timer))
         }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = onStop, modifier = Modifier.weight(1f)) {
+            // Stop ends the live overlay mid-battle -- tint it with the error
+            // role so it no longer reads as interchangeable with Re-sync.
+            TextButton(
+                onClick = onStop,
+                colors = ButtonDefaults.textButtonColors(
+                    contentColor = MaterialTheme.colorScheme.error,
+                ),
+                modifier = Modifier.weight(1f),
+            ) {
                 Text(stringResource(R.string.stop_overlay))
             }
             TextButton(onClick = onResync, modifier = Modifier.weight(1f)) {

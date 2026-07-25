@@ -1,7 +1,6 @@
 """Minimal command-line front-end for Nanaho Timer.
 
-The legacy coordinator / strict-mode CLI is gone — the simplified product
-only needs a way to launch the GUI from a terminal. We keep this module
+The CLI's only job is to launch the GUI from a terminal. We keep this module
 because ``gui.py`` falls through to it for any non-GUI argv (and the
 PyInstaller bundle still ships a console binary for users who prefer a
 terminal).

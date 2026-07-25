@@ -3,6 +3,7 @@ package com.allbtimer.overlay
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -28,6 +29,10 @@ class OverlayService : Service() {
         const val EXTRA_BATTLE_TIME = "battleTime"
         const val EXTRA_TIME_ZONE = "timeZone"
         const val EXTRA_OFFSETS_MS = "offsetsMs"
+
+        /** Notification "Stop" action — while the overlay floats over the
+         * game, the shade is the natural control point to end it. */
+        const val ACTION_STOP = "com.allbtimer.overlay.action.STOP"
     }
 
     private lateinit var windowManager: WindowManager
@@ -209,6 +214,13 @@ class OverlayService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Notification "Stop" action: end the overlay without re-reading
+        // battle extras, and return START_NOT_STICKY so the stop Intent is
+        // never re-delivered as a phantom session.
+        if (intent?.action == ACTION_STOP) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         // ``START_REDELIVER_INTENT`` makes Android re-deliver the
         // original Intent (with its EXTRA_BATTLE_TIME / EXTRA_TIME_ZONE
         // extras) on restart, so the overlay always resumes on the
@@ -328,17 +340,44 @@ class OverlayService : Service() {
     }
 
     private fun buildNotification(): Notification {
+        // Tapping the notification returns to the setup screen; the Stop
+        // action ends the overlay from the shade — without a contentIntent
+        // or an action, there would be no path back to the app, and no way
+        // to end the overlay, other than from within the game itself.
+        val openApp = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val stopOverlay = PendingIntent.getService(
+            this,
+            1,
+            Intent(this, OverlayService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
         return NotificationCompat.Builder(this, "allb_timer")
             .setContentTitle(getString(R.string.app_name))
             .setContentText(getString(R.string.notification_overlay_running))
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setSmallIcon(R.drawable.ic_stat_timer)
+            .setContentIntent(openApp)
+            .addAction(0, getString(R.string.stop_overlay), stopOverlay)
+            .setOngoing(true)
             .build()
     }
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = getSystemService(NotificationManager::class.java)
-        val channel = NotificationChannel("allb_timer", "AllB Timer", NotificationManager.IMPORTANCE_LOW)
+        // Channel ID must stay "allb_timer" (existing installs); the visible
+        // name follows the localized product name.
+        val channel = NotificationChannel(
+            "allb_timer",
+            getString(R.string.app_name),
+            NotificationManager.IMPORTANCE_LOW,
+        )
         manager.createNotificationChannel(channel)
     }
 

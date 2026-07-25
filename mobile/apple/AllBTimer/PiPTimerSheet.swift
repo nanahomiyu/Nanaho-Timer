@@ -16,10 +16,10 @@ import SwiftUI
 /// ``AVSampleBufferDisplayLayer`` must stay attached to the visible view
 /// hierarchy for ``startPictureInPicture()`` to work, and
 /// ``configure(...)`` renders one frame into it so the system has
+/// content to grab — but that pre-rendered frame must NEVER be visible
 /// to the user underneath the live SwiftUI preview text (stacking
 /// translucent text straight over the layer would produce two
 /// misaligned timer readouts at once). An opaque cover panel
-/// two misaligned timer readouts at once). An opaque cover panel
 /// therefore always sits between the layer and the preview content:
 /// live timer text while inline, a "floating" placeholder while PiP has
 /// the layer. Do not remove the cover or make it translucent.
@@ -208,12 +208,15 @@ struct PiPTimerSheet: View {
                 Image(systemName: "xmark")
                     .font(.system(size: 13, weight: .bold))
                     .frame(width: 32, height: 32)
-                    .contentShape(Circle())
                     // `interactive: false` (default) + `contentShape` — see
                     // ContentView SecondaryButton note for why both are
                     // required on iOS 26 for glass-backed Button labels.
                     .adaptiveGlass(in: Circle(), isDark: isDark)
                     .foregroundStyle(.secondary)
+                    // Glass circle stays 32 pt; the hit area meets the
+                    // 44 pt HIG minimum.
+                    .frame(width: 44, height: 44)
+                    .contentShape(Circle())
             }
             .buttonStyle(PressableButtonStyle())
         }
@@ -281,7 +284,7 @@ struct PiPTimerSheet: View {
                 .foregroundStyle(Color(red: 0.55, green: 0.63, blue: 0.78))
             Text(localization.t("pip_active_placeholder"))
                 .font(FontLoader.uiFont(size: 13, weight: .semibold))
-                .foregroundStyle(Color(red: 0.61, green: 0.69, blue: 0.83))
+                .foregroundStyle(GlassPalette.offsetReadout)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 24)
         }
