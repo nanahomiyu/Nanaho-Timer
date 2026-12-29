@@ -1,0 +1,66 @@
+# Nanaho Timer desktop host (Windows and Linux). Its own workspace, so Tauri's
+# features, unwinding and linker settings never reach the shared core's builds.
+[workspace]
+resolver = "2"
+
+[package]
+name = "nanaho-desktop"
+version = "2.0.0"
+edition = "2021"
+rust-version = "1.92"
+license = "MIT"
+publish = false
+
+[lib]
+name = "nanaho_desktop"
+path = "src/lib.rs"
+
+[[bin]]
+name = "NanahoTimer"
+path = "src/main.rs"
+
+[build-dependencies]
+serde_json = "=1.0.157"
+tauri-build = "=2.8.1"
+
+[dependencies]
+nanaho_core = { path = "../../core/crates/nanaho_core" }
+tauri = { version = "=2.13.1", features = ["tray-icon", "image-png"] }
+tauri-plugin-single-instance = "=2.5.5"
+tokio = { version = "=1.55.0", features = ["rt-multi-thread", "macros", "net", "sync", "time"] }
+serde = { version = "=1.0.230", features = ["derive"] }
+# Never enable arbitrary_precision: features unify over the whole graph and it
+# breaks serde's flatten / untagged handling, which Tauri relies on.
+serde_json = { version = "=1.0.157", features = ["float_roundtrip"] }
+sys-locale = "=0.3.2"
+jiff = { version = "=1.1.1", features = ["tzdb-bundle-always"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+# The version wry has: its page's own events.
+webview2-com = "=0.39.1"
+windows-sys = { version = "=0.101.0", features = [
+  "Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Dwm",
+  "Win32_Graphics_Gdi", "Win32_Media", "Win32_Storage_FileSystem",
+  "Win32_System_LibraryLoader", "Win32_System_Performance",
+  "Win32_System_Power", "Win32_System_Registry",
+  "Win32_System_SystemInformation", "Win32_System_SystemServices",
+  "Win32_System_Time", "Win32_System_WindowsProgramming", "Win32_UI_HiDpi",
+  "Win32_UI_Controls", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging",
+] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "=0.19.0"
+libc = "=0.2.192"
+libloading = "=0.8.9"
+webkit2gtk = "=3.1.0"
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+# Each platform and module takes up its pinned crates as it is built.
+[lints.cargo]
+unused_dependencies = "allow"
+
+[profile.release]
+lto = "thin"
+strip = "symbols"

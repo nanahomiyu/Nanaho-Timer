@@ -1,7 +1,7 @@
 import CoreMedia
 import Foundation
 
-/// Supported PiP render-rate presets for manual performance testing.
+/// Available PiP frame-rate caps.
 enum PiPFrameRate: Int, CaseIterable, Identifiable, Sendable {
     case fps10 = 10
     case fps15 = 15

@@ -1,7 +1,7 @@
 import Foundation
 
 /// Manual NTP sync-region override, mirroring the Windows
-/// ``AppSettings.sync_region`` escape hatch (``core/sync.py``'s
+/// ``sync_region`` setting (the core's
 /// ``SYNC_REGION_VALUES`` / ``resolve_provider_family``).
 ///
 /// iOS normally classifies correctly from the clean IANA timezone the OS
@@ -30,17 +30,12 @@ enum SyncRegion: String, CaseIterable, Identifiable, Sendable {
 
     var id: String { rawValue }
 
-    /// Pool family this override forces, or `nil` for auto-detect
-    /// (defer to ``NTPClient.selectPoolByTz``). Mirrors Python
-    /// ``resolve_provider_family``: ``global`` maps to the universal
-    /// 8-server ``auto`` union; regional keys are pool families
-    /// themselves.
+    /// Pool family this override forces, or `nil` for auto-detect (the
+    /// shared core's `forced_family`): ``global`` maps to the universal
+    /// ``auto`` pool; regional keys are pool families themselves.
     var forcedPoolFamily: String? {
-        switch self {
-        case .detect: return nil
-        case .global: return "auto"
-        default: return rawValue
-        }
+        let code = NanahoCore.forcedFamily(rawValue)
+        return code < 0 ? nil : NanahoCore.familyName(UInt8(code))
     }
 
     /// Localization key for the picker label. The translated strings
@@ -66,7 +61,7 @@ enum SyncRegion: String, CaseIterable, Identifiable, Sendable {
     /// universal pool. Used to render "Auto (Hong Kong)" in the picker
     /// so the user can see what detection chose before overriding it.
     static func detectedRegion(forTzId tzId: String?) -> SyncRegion? {
-        let pool = NTPClient.selectPoolByTz(tzId)
+        let pool = NanahoCore.familyName(NanahoCore.selectPoolByTz(tzId))
         return SyncRegion(rawValue: pool)
     }
 }

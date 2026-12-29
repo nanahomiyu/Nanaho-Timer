@@ -19,19 +19,20 @@ final class LocalizationManager: ObservableObject {
     private let defaultsKey = "NanahoTimer.locale"
 
     private init() {
-        if let stored = UserDefaults.standard.string(forKey: defaultsKey),
+        if let stored = AppDefaults.store.string(forKey: defaultsKey),
            let parsed = AppLocale(rawValue: stored)
         {
             self.locale = parsed
         } else {
-            self.locale = AppLocale.fromSystem()
+            // An XCTest host needs a deterministic initial language.
+            self.locale = AppDefaults.underTests ? .english : AppLocale.fromSystem()
         }
     }
 
     func setLocale(_ locale: AppLocale) {
         guard locale != self.locale else { return }
         self.locale = locale
-        UserDefaults.standard.set(locale.rawValue, forKey: defaultsKey)
+        AppDefaults.store.set(locale.rawValue, forKey: defaultsKey)
     }
 
     func t(_ key: String) -> String {
@@ -77,16 +78,18 @@ enum AppLocale: String, CaseIterable, Identifiable {
         return bundle
     }
 
-    static func fromSystem() -> AppLocale {
-        let preferred = Locale.preferredLanguages.first ?? "en"
-        if preferred.hasPrefix("zh-Hant") || preferred.hasPrefix("zh-TW") || preferred.hasPrefix("zh-HK") {
-            return .traditionalChinese
-        }
-        if preferred.hasPrefix("zh-Hans") || preferred.hasPrefix("zh-CN") || preferred.hasPrefix("zh") {
-            return .simplifiedChinese
-        }
-        if preferred.hasPrefix("ja") {
-            return .japanese
+    /// The first of the user's languages the app speaks.
+    static func fromSystem(_ preferred: [String] = Locale.preferredLanguages) -> AppLocale {
+        for tag in preferred {
+            let parts = tag.replacingOccurrences(of: "_", with: "-").split(separator: "-").map(String.init)
+            switch parts.first {
+            case "zh":
+                if parts.contains("Hans") { return .simplifiedChinese }
+                return parts.contains { ["Hant", "TW", "HK", "MO"].contains($0) } ? .traditionalChinese : .simplifiedChinese
+            case "ja": return .japanese
+            case "en": return .english
+            default: continue
+            }
         }
         return .english
     }

@@ -7,6 +7,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
 
     <application
+        android:name=".NanahoApplication"
         android:allowBackup="true"
         android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/ic_launcher"
@@ -18,7 +19,10 @@
 
         <activity
             android:name=".MainActivity"
+            android:theme="@style/Theme.NanahoTimer.Launch"
             android:label="@string/app_title"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="uiMode|locale|layoutDirection|keyboard|keyboardHidden|navigation"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -26,10 +30,29 @@
             </intent-filter>
         </activity>
 
+        <!-- Battle practice: landscape like the game; a size or orientation flip keeps the round. -->
+        <activity
+            android:name=".PracticeActivity"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape"
+            android:theme="@style/Theme.NanahoTimer.Practice"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|navigation|uiMode">
+            <!-- Android 16 (API 36) temporary opt-out so large-screen tablets honor landscape lock. -->
+            <property
+                android:name="android.window.PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY"
+                android:value="true" />
+        </activity>
+
         <activity
             android:name=".FullscreenTimerActivity"
+            android:theme="@style/Theme.NanahoTimer.Fullscreen"
+            android:configChanges="keyboard|keyboardHidden|navigation"
             android:exported="false"
-            android:screenOrientation="sensorLandscape" />
+            android:screenOrientation="sensorLandscape">
+            <property
+                android:name="android.window.PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY"
+                android:value="true" />
+        </activity>
 
         <service
             android:name=".OverlayService"

@@ -1,9 +1,13 @@
 @import "tailwindcss";
 @import "./tokens.css";
+@import "./fonts.css";
+@import "./surface.css";
+@import "./setup.css";
 
 @font-face {
   font-family: "Inter";
-  /* Bundled Inter Bold (SIL OFL) — the cross-platform timer face. */
+  /* Bundled Inter Bold (SIL OFL): the full face behind the "Nanaho Timer
+   * Inter" digit subset, reached only for a glyph the subset lacks. */
   src: url("/fonts/Inter-Bold.ttf") format("truetype");
   font-weight: 700;
   font-style: normal;
@@ -15,27 +19,75 @@ body,
 #root {
   height: 100%;
 }
+/* Desktop windows start below the notice (lib/topEdge.ts).
+   In-page layouts already reserve this space. */
+body:not([data-web="1"]) #root {
+  box-sizing: border-box;
+  padding-top: var(--top-edge, 0px);
+}
+/* Changes that are not saved (TopNotice.tsx): stays in view until a write succeeds. It takes
+   its own height off the top edge; everything else begins under it. */
+.top-notice {
+  position: fixed;
+  inset: 0 0 auto;
+  /* Above the page, below the floating timer (36) and every modal. */
+  z-index: 35;
+  margin: 0;
+  padding: calc(8px + env(safe-area-inset-top, 0px)) 16px 8px;
+  background: var(--warn-bg);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: center;
+}
 
 body {
   margin: 0;
-  background: var(--bg);
-  color: var(--text);
+  background-color: var(--bg);
+  color: var(--ink-2);
   font-family: var(--font-body);
   font-size: 14px;
+  font-weight: 400;
   line-height: 1.45;
+  letter-spacing: var(--tr-cjk);
   -webkit-font-smoothing: antialiased;
   user-select: none;
-  overflow: hidden;
+  /* a variable, for the scroll lock below to put back */
+  --page-overflow: hidden;
+  overflow: var(--page-overflow);
 }
 
-/* The timer digit face: real OpenType tabular numerals — every digit
- * occupies an identical advance, so the 100 Hz centiseconds tick with
- * zero lateral wiggle (replacing the legacy six-separate-labels hack). */
+/* Japanese runs inside another locale's UI (order names, effects and
+   categories carry lang="ja"); the root's own lang picks --font-body. */
+:not(:root)[lang="ja"] {
+  font-family: var(--font-ja);
+}
+
+h1,
+h2,
+h3,
+h4 {
+  color: var(--ink);
+  font-weight: 700;
+  letter-spacing: var(--tr-title);
+}
+
+button,
+input,
+select {
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+/* The timer digit face: tabular numerals, every digit in one advance, so
+ * the centiseconds tick with zero lateral wiggle. The subsets freeze
+ * `tnum` into the cmap; the feature stays on for the full-face fallback. */
 .timer-digits {
   font-family: var(--font-timer);
   font-weight: 700;
   font-feature-settings: "tnum" 1;
   font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
 }
 
 ::-webkit-scrollbar {
@@ -46,282 +98,495 @@ body {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--border-strong);
+  background: var(--line-2);
   border-radius: 6px;
   border: 2px solid transparent;
   background-clip: padding-box;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--text-faint);
+  background: var(--ink-4);
   border: 2px solid transparent;
   background-clip: padding-box;
 }
 
-/* Keyboard-focus ring only — no border-radius override here: forcing 8px
- * visibly reshaped pill switches (999px) and 10px buttons on focus. The
- * outline follows each element's own radius in Chromium. */
+/* Focus: one ring, only while the keyboard moves the focus (`data-keys`,
+ * components/keyNav.ts): not `:focus-visible`, which WebKit withholds when
+ * a script moves the focus on after a press. Only controls have it, never a
+ * box that code focuses. It follows each control's own shape. Rows, segments
+ * and menu items draw it inside, their parent clips; a text field says it
+ * with its border alone. */
 :focus-visible {
-  outline: 2px solid var(--focus-ring);
+  outline: none;
+}
+:root[data-keys]
+  :where(
+    a,
+    button,
+    input,
+    textarea,
+    [role^="menuitem"],
+    [role="option"],
+    [tabindex="0"]
+  ):focus {
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
+}
+:root[data-keys]
+  :is(
+    .seg button,
+    .opt,
+    .ctx-item,
+    .row-click,
+    .summary-row,
+    .orders-iconbtn,
+    .orders-nudge button
+  ):focus {
+  outline-offset: -2px;
+}
+:root[data-keys] :is(input, textarea):focus {
+  outline: none;
 }
 
 /* -- shared component primitives ------------------------------------- */
 
 .card {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  background: var(--surf);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
   box-shadow: var(--shadow-card);
 }
 
+/* The button, quiet as it stands. What sits on the page and not on a card
+ * takes the page's own fill (`--quiet`, set by the bars that hold it). */
 .btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  border-radius: 10px;
-  border: 1px solid transparent;
-  font-weight: 600;
-  font-size: 13px;
+  height: var(--h-control);
   padding: 0 16px;
-  height: 38px;
-  cursor: pointer;
-  color: var(--text);
-  background: transparent;
-  transition:
-    background var(--duration-fast) var(--ease-out),
-    border-color var(--duration-fast) var(--ease-out),
-    color var(--duration-fast) var(--ease-out),
-    transform var(--duration-fast) var(--ease-out);
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--quiet, var(--well));
+  color: var(--ink);
+  font-size: var(--fs-control);
+  line-height: var(--lh-control);
+  font-weight: 700;
   white-space: nowrap;
 }
+.btn svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.btn,
+.press {
+  transition:
+    transform var(--t-release) var(--spring),
+    background-color var(--t-colour) var(--ease-out),
+    color var(--t-colour) var(--ease-out);
+}
+:is(.btn, .press):active:not(:disabled) {
+  transform: scale(0.97);
+  transition-duration: var(--t-press), var(--t-press), var(--t-press);
+  transition-timing-function: var(--ease-out);
+}
+/* A press at the very edge stays on the control while it shrinks. */
+:is(.btn, .press):active:not(:disabled)::before {
+  content: "";
+  position: absolute;
+  inset: -2%;
+}
 .btn:active:not(:disabled) {
-  transform: translateY(1px);
+  background: var(--surf-3);
 }
 .btn:disabled {
-  opacity: 0.45;
-  cursor: default;
+  opacity: 0.42;
 }
-
 .btn-primary {
-  background: var(--accent);
-  color: var(--accent-text);
-  height: 46px;
-  font-size: 14px;
-}
-.btn-primary:hover:not(:disabled) {
-  background: var(--accent-hover);
+  height: var(--h-main);
+  padding: 0 22px;
+  background: var(--primary);
+  color: var(--on-primary);
+  box-shadow: var(--shadow-main);
+  font-size: var(--fs-main);
+  line-height: var(--lh-main);
 }
 .btn-primary:active:not(:disabled) {
-  background: var(--accent-press);
+  background: var(--primary-press);
 }
-
-.btn-ghost {
-  border-color: var(--border-strong);
-  color: var(--text);
-}
-.btn-ghost:hover:not(:disabled) {
-  background: var(--panel-hover);
-}
-
+/* stops or deletes something */
 .btn-danger {
-  background: var(--danger);
-  color: var(--accent-text);
+  background: var(--seal);
+  color: var(--on-seal);
 }
-.btn-danger:hover:not(:disabled) {
-  background: var(--danger-hover);
+.btn-danger:active:not(:disabled) {
+  background: var(--seal-press);
 }
-
 .btn-icon {
-  width: 38px;
+  width: var(--h-control);
   padding: 0;
-  font-size: 16px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .btn:hover:not(:disabled, :active) {
+    background: var(--well-hover);
+  }
+  .btn-primary:hover:not(:disabled, :active) {
+    background: var(--primary-hover);
+  }
+  .btn-danger:hover:not(:disabled, :active) {
+    background: var(--seal-press);
+  }
 }
 
-/* Flush (chrome-less) button that still answers hover/press — used by
- * disclosure rows so a full-width clickable region reads as clickable. */
-.btn-flush {
-  background: none;
-  border-color: transparent;
-}
-.btn-flush:hover {
-  background: var(--panel-hover);
-}
-
-/* Flat full-width disclosure row (manual calibration header). Deliberately
- * NOT a .btn: a boxed button inside the card read as a box-in-a-box, and
- * its hover fill overhung the card's content edges. The row aligns exactly
- * with the slider + hint text below it; hover answers with color, not a
- * panel. The global :focus-visible ring still applies for keyboard. */
-.disclosure-row {
-  display: flex;
+/* ------------------------------------------------- Select (components/Select.tsx)
+ * The one dropdown trigger: a button showing the value and a chevron. */
+.sel {
+  appearance: none;
+  display: inline-flex;
   align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 8px 0;
-  margin: 0;
-  background: none;
-  border: none;
-  color: var(--text);
-  font-family: inherit;
-  cursor: pointer;
-  transition: color var(--duration-fast) var(--ease-out);
+  min-width: 0;
+  height: var(--h-control);
+  padding: 0 12px 0 14px;
+  color: var(--ink);
+  font-size: var(--fs-control);
+  font-weight: 700;
+  text-align: start;
 }
-.disclosure-row:hover {
-  color: var(--accent);
+/* Every field and picker: its border says rest, pointer, editing and error.
+ * The heavier border is drawn inward, so nothing moves. */
+.sel,
+.field {
+  background: var(--surf-2);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-field);
+  transition:
+    border-color var(--t-colour) var(--ease-out),
+    background-color var(--t-colour) var(--ease-out);
+}
+.sel[aria-expanded="true"],
+.field:is(:focus, :focus-within) {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 0.5px var(--accent);
+}
+.field:is([aria-invalid="true"], [data-invalid]) {
+  border-color: var(--seal);
+  box-shadow: inset 0 0 0 0.5px var(--seal);
+}
+.sel:active {
+  background: var(--well);
+}
+@media (hover: hover) and (pointer: fine) {
+  .sel:hover:not(:disabled, [aria-expanded="true"]),
+  .field:hover:not(
+      :disabled,
+      :focus,
+      :focus-within,
+      [aria-invalid="true"],
+      [data-invalid]
+    ) {
+    border-color: var(--ink-4);
+  }
+}
+:is(.sel, .field):disabled {
+  opacity: 0.42;
+}
+.sel.num .sel-v {
+  font-variant-numeric: tabular-nums;
+}
+.sel-v {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.2;
+}
+.sel-chev {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  fill: none;
+  stroke: var(--ink-3);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform var(--t-toggle) var(--ease-out);
+}
+.sel[aria-expanded="true"] .sel-chev {
+  transform: rotate(180deg);
+}
+/* compact (the order tracker's filter row) */
+.sel-compact {
+  width: auto;
 }
 
-.select {
-  appearance: none;
-  background: var(--panel-2);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  color: var(--text);
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  height: 38px;
-  padding: 0 30px 0 12px;
+/* ------------------------------------------------ dropdowns (components/Select.tsx)
+ * The panel of every list and dropdown. Anchored: placed by its
+ * wrapper beside the trigger; a 4 px slide + fade from the trigger side,
+ * ease-out, no overshoot; leaving is a shorter fade. Sheet (phone): slides
+ * up over a scrim. */
+.pop {
+  --pop-shift: -4px;
+  z-index: var(--z-menu);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-width: max(var(--radix-popper-anchor-width, 0px), 180px);
+  max-width: min(360px, calc(100vw - 16px));
+  max-height: min(420px, var(--radix-popper-available-height, 100vh));
+  padding: 6px;
+  background: var(--surf);
+  border: 1px solid var(--line);
+  border-radius: var(--r-tile);
+  box-shadow: var(--shadow-pop);
+  color: var(--ink);
+  outline: none;
+}
+.pop[data-side="top"] {
+  --pop-shift: 4px;
+}
+.pop[data-state="open"] {
+  animation: pop-enter var(--t-pop-in) var(--ease-out);
+}
+.pop[data-state="closed"] {
+  animation: pop-leave var(--t-pop-out) linear forwards;
+}
+@keyframes pop-enter {
+  from {
+    opacity: 0;
+    transform: translateY(var(--pop-shift));
+  }
+}
+@keyframes pop-leave {
+  to {
+    opacity: 0;
+  }
+}
+.pop .lb {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  outline: none;
+  scrollbar-width: thin;
+}
+.lb {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.opt,
+.ctx-item {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--r-item);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-control);
+  line-height: var(--lh-control);
+  font-weight: 700;
+  text-align: start;
   cursor: pointer;
+  user-select: none;
+}
+:is(.opt, .ctx-item)[data-highlighted] {
+  background: var(--surf-2);
+}
+:is(.opt, .ctx-item):active {
+  background: var(--well);
+}
+/* the tick of the choice, at the row's end */
+.opt[data-state="checked"] {
+  color: var(--accent);
+}
+.opt .check-mark {
+  margin-inline-start: auto;
+  font-size: 18px;
+}
+/* more of a long list above / below */
+.pop-more {
+  flex: none;
+  display: grid;
+  place-items: center;
+  height: 20px;
+  color: var(--ink-3);
+}
+.pop-more svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.pop-more[data-up] svg {
+  transform: rotate(180deg);
+}
+
+/* An open layer holds the page still without moving it: the scrollbar stays
+   (Chromium and WebKit keep no room for a styled one that is not there,
+   whatever scrollbar-gutter says; so what scrolls always has its own), and
+   the margin and padding the scroll lock would add in its place stay off,
+   while the page keeps its own (--page-padding). The
+   lock still takes the wheel and the touches, holdSurface (lib/shortcuts.ts)
+   the keys. */
+html body[data-scroll-locked] {
+  margin-right: 0 !important;
+  padding: var(--page-padding, 0) !important;
+  overflow: var(--page-overflow) !important;
+}
+
+/* phone: bottom sheet */
+/* the scrim takes no pan, the sheet keeps its own list's scroll */
+.pop-scrim {
+  position: fixed;
+  inset: 0;
+  pointer-events: auto;
+  z-index: calc(var(--z-menu) - 1);
+  touch-action: none;
+  background: var(--scrim);
+  animation: fade-in var(--t-state) linear;
+}
+.pop-scrim[data-mode="anchored"] {
+  background: transparent;
+}
+[data-radix-popper-content-wrapper]:has(> .pop[data-mode="sheet"]) {
+  inset: auto 0 0 !important;
   width: 100%;
-  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23808ca6' stroke-width='1.6' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 11px center;
-  transition: border-color var(--duration-fast) var(--ease-out);
+  min-width: 0 !important;
+  transform: none !important;
 }
-.select:hover {
-  border-color: var(--border-strong);
+.pop[data-mode="sheet"] {
+  overscroll-behavior: contain;
+  width: 100%;
+  max-width: none;
+  max-height: min(72vh, 560px);
+  padding: 8px 12px calc(14px + env(safe-area-inset-bottom));
+  border-radius: var(--r-sheet) var(--r-sheet) 0 0;
+  border-bottom: none;
 }
-/* Accent border on any focus (mouse included) so selects and inputs answer
- * focus identically; the global :focus-visible ring still layers on top for
- * keyboard users instead of being suppressed. */
-.select:focus {
-  border-color: var(--accent);
+.pop[data-mode="sheet"][data-state="open"] {
+  animation: pop-sheet-in var(--t-sheet) var(--ease-std);
+}
+.pop[data-mode="sheet"][data-state="closed"] {
+  animation: pop-sheet-out var(--t-state) var(--ease-in) forwards;
+}
+@keyframes pop-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes pop-sheet-out {
+  to {
+    transform: translateY(100%);
+  }
+}
+.pop[data-mode="sheet"]::before {
+  content: "";
+  align-self: center;
+  flex: none;
+  width: 36px;
+  height: 4px;
+  margin: 2px 0 8px;
+  border-radius: var(--r-pill);
+  background: var(--line-2);
+}
+.pop-title {
+  flex: none;
+  margin: 0 12px 6px;
+  color: var(--ink);
+  font-size: var(--fs-card);
+  font-weight: 700;
+}
+.pop[data-mode="sheet"] .opt {
+  min-height: 48px;
+  font-size: 16px;
 }
 
 .input {
-  background: var(--panel-2);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  color: var(--text);
+  color: var(--ink);
   font-family: inherit;
-  font-size: 13px;
-  height: 36px;
+  font-size: var(--fs-control);
+  height: var(--h-control);
   padding: 0 12px;
   width: 100%;
-  transition: border-color var(--duration-fast) var(--ease-out);
+}
+.input:placeholder-shown {
+  text-overflow: ellipsis;
 }
 .input::placeholder {
-  color: var(--text-faint);
-}
-.input:hover {
-  border-color: var(--border-strong);
-}
-.input:focus {
-  border-color: var(--accent);
-}
-.input:disabled {
-  opacity: 0.45;
-}
-/* Invalid value: red border + red focus, paired with aria-invalid on the
- * element so the state is announced, not just seen. */
-.input-error,
-.input-error:hover,
-.input-error:focus {
-  border-color: var(--danger);
-}
-
-.caption {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text-faint);
+  color: var(--ink-3);
 }
 
 .chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  border-radius: 999px;
-  font-size: 12px;
+  gap: 7px;
+  height: 30px;
+  padding: 0 13px 0 11px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-chip);
+  line-height: var(--lh-chip);
   font-weight: 700;
-  padding: 4px 12px;
+  font-feature-settings: "tnum" 1;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.chip-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: currentColor;
-}
-.chip-green {
-  background: var(--green-bg);
-  color: var(--green-text);
-}
-.chip-yellow {
-  background: var(--yellow-bg);
-  color: var(--yellow-text);
-}
-.chip-red {
-  background: var(--red-bg);
-  color: var(--red-text);
-}
-.chip-grey {
-  background: var(--grey-bg);
-  color: var(--grey-text);
-}
 
-/* switch */
+/* switch: the track's colour crossfades, the knob rides the spring */
 .switch {
   position: relative;
-  width: 44px;
-  height: 24px;
-  border-radius: 999px;
-  border: none;
-  background: var(--border-strong);
-  cursor: pointer;
-  transition: background var(--duration-normal) var(--ease-out);
   flex: none;
+  width: 46px;
+  height: 28px;
+  border-radius: var(--r-pill);
+  background: var(--switch-off);
+  transition: background-color var(--t-colour) var(--ease-out);
 }
-.switch::after {
+.switch::before {
   content: "";
   position: absolute;
   top: 3px;
   left: 3px;
-  width: 18px;
-  height: 18px;
+  width: 22px;
+  height: 22px;
   border-radius: 50%;
-  background: var(--accent-text);
-  transition: transform var(--duration-normal) var(--ease-out);
+  background: var(--thumb);
+  box-shadow: 0 1px 3px #0b163340;
+  transition: transform var(--t-toggle) var(--spring);
 }
-.switch:hover {
-  background: var(--text-faint);
+.switch[data-state="checked"] {
+  background: var(--switch-on);
 }
-.switch[aria-checked="true"] {
-  background: var(--accent);
-}
-.switch[aria-checked="true"]:hover {
-  background: var(--accent-hover);
-}
-.switch[aria-checked="true"]::after {
-  transform: translateX(20px);
+.switch[data-state="checked"]::before {
+  transform: translateX(18px);
 }
 
 /* modal */
 .modal-backdrop {
   position: fixed;
   inset: 0;
+  pointer-events: auto;
   background: var(--scrim);
   display: grid;
   place-items: center;
+  padding: 16px;
   z-index: var(--z-modal);
-  animation: fade-in var(--duration-fast) var(--ease-out);
+  animation: fade-in var(--t-micro) var(--ease-out);
 }
 .modal {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  background: var(--surf);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
   box-shadow: var(--shadow-pop);
   padding: 22px 24px;
   max-width: 400px;
@@ -329,7 +594,7 @@ body {
    * overflow the viewport. */
   max-height: calc(100vh - 48px);
   overflow-y: auto;
-  animation: pop-in var(--duration-normal) var(--ease-out);
+  animation: pop-in var(--t-toggle) var(--ease-out);
 }
 
 @keyframes fade-in {
@@ -356,77 +621,94 @@ body {
   margin-bottom: 3px;
 }
 input.scale-slider-value {
-  width: 44px;
-  height: 22px;
-  padding: 0 6px;
+  width: 52px;
+  height: 30px;
+  padding: 0 8px;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--fs-control);
   font-weight: 700;
-  color: var(--accent);
+  color: var(--ink);
   font-variant-numeric: tabular-nums;
   text-align: right;
-  background: var(--panel-2);
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  transition: border-color var(--duration-fast) var(--ease-out);
-}
-input.scale-slider-value:hover {
-  border-color: var(--border-strong);
-}
-input.scale-slider-value:focus {
-  border-color: var(--accent);
-  outline: none;
+  border-radius: 9px;
 }
 .scale-slider-unit {
-  font-size: 12px;
+  font-size: var(--fs-hint);
   font-weight: 700;
-  color: var(--accent);
+  color: var(--ink-3);
 }
-/* Shared styled range track/thumb — every slider in the app (timer-size
- * ScaleSlider AND the calibration slider) uses `input.range` so same-purpose
- * controls never look different in the same window. */
-input.range {
-  -webkit-appearance: none;
-  appearance: none;
+/* The one slider (components/ValueSlider.tsx): timer size, calibration and
+ * the rhythm aids. The thumb's centre runs half a thumb inside the row's
+ * ends; the tick row takes the same inset from the same variable. */
+:root {
+  --slider-thumb: 22px;
+}
+.range {
+  position: relative;
+  display: flex;
+  align-items: center;
   width: 100%;
-  height: 18px;
-  margin: 0;
-  background: transparent;
+  height: 44px;
   cursor: pointer;
-  display: block;
+  user-select: none;
 }
-input.range::-webkit-slider-runnable-track {
-  height: 5px;
-  border-radius: 3px;
-  background: var(--border-strong);
+.range-track {
+  position: relative;
+  flex: 1;
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: var(--well);
+  overflow: hidden;
 }
-input.range::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
+.range-fill {
+  position: absolute;
+  height: 100%;
   background: var(--accent);
-  border: 2px solid var(--panel);
-  margin-top: -5.5px;
-  box-shadow: var(--shadow-thumb);
-  transition: transform var(--duration-fast) var(--ease-out);
 }
-input.range:active::-webkit-slider-thumb {
-  transform: scale(1.12);
+.range-thumb {
+  display: block;
+  width: var(--slider-thumb);
+  height: var(--slider-thumb);
+  border-radius: 50%;
+  background: var(--thumb);
+  box-shadow:
+    0 1px 2px #0b163338,
+    0 2px 7px #0b16332e;
+  transition:
+    transform var(--t-release) var(--spring),
+    box-shadow var(--t-micro) linear;
+}
+@media (hover: hover) and (pointer: fine) {
+  .range:hover:not([data-disabled]) .range-thumb {
+    box-shadow:
+      0 1px 2px #0b163338,
+      0 3px 12px #0b163357;
+  }
+}
+.range:active:not([data-disabled]) .range-thumb {
+  transform: scale(1.1);
+}
+.range[data-disabled] {
+  opacity: 0.42;
+  cursor: default;
 }
 .scale-slider-ticks {
   position: relative;
   height: 14px;
-  margin: 3px 8px 0;
+  margin: -5px calc(var(--slider-thumb) / 2) 0;
+  pointer-events: none;
+}
+.scale-slider-ticks .tick[data-label] {
+  pointer-events: auto;
+  cursor: pointer;
 }
 .scale-slider-ticks .tick {
   position: absolute;
   top: 0;
   width: 1px;
   height: 5px;
-  background: var(--border-strong);
-  transform: translateX(-0.5px);
+  background: var(--line-2);
+  transform: translateX(-50%);
 }
 .scale-slider-ticks .tick-major {
   width: 2px;
@@ -439,8 +721,8 @@ input.range:active::-webkit-slider-thumb {
   top: 6px;
   left: 50%;
   transform: translateX(-50%);
-  font-size: 10px;
-  color: var(--text-faint);
+  font-size: 11px;
+  color: var(--ink-3);
   white-space: nowrap;
 }
 .scale-slider-ticks .tick-major[data-label]::after {
@@ -449,81 +731,221 @@ input.range:active::-webkit-slider-thumb {
   top: 8px;
 }
 
-/* overlay popup menu window */
-.menu-window {
-  height: 100vh;
-  box-sizing: border-box;
-  background: var(--panel);
-  border: 1px solid var(--border-strong);
-  border-radius: 10px;
-  padding: 6px;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-.menu-window button.menu-item {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  gap: 8px;
-  border: none;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  font-size: 13px;
-  padding: 9px 10px;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  text-align: left;
-}
-.menu-window button.menu-item:hover {
-  background: var(--panel-hover);
-}
-.menu-window hr {
-  border: none;
-  border-top: 1px solid var(--border);
-  margin: 5px 6px;
-}
-.menu-window .menu-section-label {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--text-faint);
-  padding: 4px 10px 0;
-}
-
-/* context menu */
-.ctx-menu {
+/* context menu (components/ContextMenu.tsx) */
+.ctx-anchor {
   position: fixed;
+  width: 0;
+  height: 0;
+}
+.ctx-menu {
   z-index: var(--z-menu);
   min-width: 180px;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  max-width: calc(100vw - 8px);
+  max-height: var(--radix-popper-available-height, 100vh);
+  overflow-y: auto;
+  background: var(--surf);
+  border: 1px solid var(--line);
+  border-radius: var(--r-tile);
   box-shadow: var(--shadow-pop);
-  padding: 5px;
-  animation: pop-in var(--duration-fast) var(--ease-out);
+  padding: 6px;
+  outline: none;
+  animation: pop-in var(--t-micro) var(--ease-out);
 }
-.ctx-menu button {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  gap: 8px;
-  border: none;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  font-size: 13px;
-  padding: 8px 10px;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  text-align: left;
+.ctx-menu[data-state="closed"] {
+  animation: pop-leave var(--t-pop-out) linear forwards;
 }
-.ctx-menu button:hover,
-.ctx-menu button:focus-visible {
-  background: var(--panel-hover);
+.ctx-item[data-danger] {
+  color: var(--seal);
 }
-.ctx-menu hr {
-  border: none;
-  border-top: 1px solid var(--border);
+.ctx-item[data-disabled] {
+  opacity: 0.42;
+  cursor: default;
+}
+.ctx-line {
+  height: 1px;
+  background: var(--line);
   margin: 5px 6px;
+}
+
+/* Reduced motion: no scale, slide, spring, expand or pulse; colour and
+ * opacity changes stay as 120 ms crossfades. Live timer surfaces animate
+ * nothing in CSS either way (their cues follow the core's reduced-motion
+ * mapping, docs/core-contracts.md section 13). */
+@media (prefers-reduced-motion: reduce) {
+  /* Practice obeys the player's own switch alone (practice.css). */
+  :where(:not(.practice, .practice *)),
+  :where(:not(.practice, .practice *))::before,
+  :where(:not(.practice, .practice *))::after {
+    animation: none !important;
+    transition-property:
+      opacity, color, background-color, border-color !important;
+    transition-duration: 120ms !important;
+    transition-timing-function: linear !important;
+    transition-delay: 0s !important;
+  }
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 120ms !important;
+  }
+}
+
+/* Theme change: one 220 ms crossfade (View Transitions where supported). */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--t-theme);
+  animation-timing-function: linear;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* Theme switch (lib/theme.ts): no element eases into the new palette on its
+ * own; the page changes in one frame (inside the View Transition crossfade
+ * where there is one). */
+:root[data-theme-switching] *,
+:root[data-theme-switching] *::before,
+:root[data-theme-switching] *::after {
+  transition: none !important;
+}
+
+/* Hover: only where a real pointer hovers (a tap never leaves a tint
+ * behind). Each control keeps its own rule under the same media query. */
+button:not(:disabled),
+[role="switch"]:not(:disabled),
+[role="radio"]:not(:disabled),
+[role="option"],
+[role="menuitemradio"] {
+  cursor: pointer;
+}
+@media (hover: hover) and (pointer: fine) {
+  :is(.row-click, .summary-row):hover:not(:active, :disabled) {
+    background-color: var(--surf-2);
+  }
+}
+
+/* Her typing line (components/Typed.tsx): the part not yet shown keeps its
+ * place; the whole line is read once from a visually hidden copy. */
+.typed-rest {
+  visibility: hidden;
+}
+/* A line set beforehand (mascot/bubbleLines.ts): it never breaks again. */
+.typed-ln {
+  display: block;
+  white-space: nowrap;
+}
+.typed-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.check-mark {
+  vertical-align: -0.1em;
+}
+
+/* High contrast (Windows): the browser drops every ground, shadow and fill,
+ * so a control's state is drawn again in system colours. `!important`: the
+ * screens' own sheets load later and set the same properties. */
+@media (forced-colors: active) {
+  .switch,
+  .switch::before,
+  .range-track,
+  .range-thumb {
+    forced-color-adjust: none;
+  }
+  .switch,
+  .range-track {
+    background: Canvas !important;
+    box-shadow: inset 0 0 0 1px ButtonText !important;
+  }
+  .switch::before,
+  .range-thumb {
+    background: ButtonText !important;
+    box-shadow: 0 0 0 1px Canvas !important;
+  }
+  .switch[data-state="checked"],
+  .range-fill {
+    background: Highlight !important;
+  }
+  .switch[data-state="checked"]::before {
+    background: HighlightText !important;
+  }
+  .row-click:disabled,
+  .range[data-disabled] {
+    opacity: 1;
+  }
+  .switch[data-disabled],
+  .range[data-disabled] .range-track {
+    box-shadow: inset 0 0 0 1px GrayText !important;
+  }
+  .switch[data-disabled]::before,
+  .range[data-disabled] :is(.range-thumb, .range-fill) {
+    background: GrayText !important;
+  }
+  /* the fill that tells a button apart is gone here */
+  .btn,
+  .seg {
+    border: 1px solid ButtonText;
+  }
+  .btn:disabled {
+    border-color: GrayText;
+  }
+  /* so is the ground these stand on; an outline moves nothing */
+  :is(.stage, .stage-map, .stage .ts, .chip, .choice) {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+  .stage .ts {
+    outline-offset: 2px;
+  }
+  .chip i {
+    background: CanvasText !important;
+  }
+  .stage-map i,
+  .picked {
+    background: Highlight !important;
+  }
+  /* the system draws its own ring, whoever moved the focus */
+  :focus-visible {
+    outline: 2px solid Highlight !important;
+    outline-offset: 2px;
+  }
+  /* the swatches show their colour; the chosen one keeps its ring */
+  .swatch,
+  .swatch-default i {
+    forced-color-adjust: none;
+  }
+  .swatch-default svg {
+    color: inherit !important;
+  }
+  .swatch-default {
+    background: Canvas;
+    color: CanvasText !important;
+  }
+  .seg-ind {
+    display: none;
+  }
+  :is(.seg button, .swatch-default, .choice)[aria-checked="true"],
+  .opt[data-state="checked"],
+  :is(.offset-sign, .mascot-btn, .mascot-bubble-voice)[aria-pressed="true"],
+  .ctx-item[data-highlighted],
+  .orders-tile[data-state="active"] {
+    forced-color-adjust: none;
+    border-color: Highlight !important;
+    background: Highlight !important;
+    color: HighlightText !important;
+  }
+  :is(.choice, .opt, .ctx-item, .orders-tile):is(
+      [aria-checked="true"],
+      [data-state="checked"],
+      [data-highlighted],
+      [data-state="active"]
+    )
+    * {
+    color: inherit !important;
+  }
 }

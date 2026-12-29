@@ -1,0 +1,178 @@
+/* Nanaho in the setup screen's bottom-right corner (lazy chunk, so the
+   overlay and builds without her never load this). She stands, whole, on the
+   bottom edge unless the dock is directly under her shoes (MascotStage).
+   Her speech bubble opens to her left at head height.
+
+   Her size and the room the column keeps for her are in setup.css
+   ("Nanaho's column"): it loads with the screen, so the layout never
+   reflows when this lazy chunk arrives. */
+
+.mascot {
+  position: fixed;
+  right: calc(var(--setup-scrollbar, 0px) + var(--mascot-safe-r, 0px) + 2px);
+  bottom: var(--dock-clear, 0px);
+  z-index: 30;
+  height: var(--mascot-h);
+  width: calc(var(--mascot-h) * var(--mascot-ar, 0.376));
+  pointer-events: none;
+}
+
+.mascot-figure {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  /* Fade in at her final position so her hit area stays in place. */
+  transition: opacity var(--t-state) var(--ease-out);
+  border-radius: var(--r-field);
+}
+.mascot-figure[data-ready] {
+  opacity: 1;
+}
+/* Hidden from the header button: she fades out (EXIT_MS in
+   MascotHost), takes no click meanwhile, then the stage unmounts. */
+.mascot[data-leaving] .mascot-figure {
+  opacity: 0;
+  transition-duration: 280ms;
+  transition-timing-function: ease-in;
+}
+.mascot-hit,
+.mascot-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.mascot-hit,
+.mascot-hit path {
+  touch-action: pan-y pinch-zoom;
+}
+.mascot-hit path {
+  pointer-events: all;
+  cursor: pointer;
+}
+.mascot-bubble,
+.mascot-ctls {
+  z-index: 1;
+}
+
+/* Her line: a printed slip beside her head, on the screen's
+   own raised ground with a hairline, opaque so nothing under it shows
+   through. Its bottom sits at her chin (0.81 of her height) and its right
+   edge clear of her hair, so a longer line grows up beside her head, never
+   over it. As wide as its longest line, its lines set by
+   bubbleLines.ts; at most 264 px. A click on it closes the line. */
+.mascot-bubble {
+  position: absolute;
+  right: 80%;
+  bottom: calc(var(--mascot-h) * 0.76);
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(
+    264px,
+    calc(100vw - 16px - var(--mascot-h) * 0.3),
+    var(--mascot-bubble-max, 264px)
+  );
+  padding: 8px 12px 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-item);
+  background: var(--surf);
+  color: var(--ink);
+  box-shadow: var(--shadow-pop);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.55;
+  letter-spacing: var(--tr-cjk);
+  pointer-events: auto;
+  cursor: default;
+  animation: mascot-bubble-in var(--t-state) var(--ease-out);
+}
+/* Dark: one step above the cards it floats over, so it reads as her slip
+   and not as part of the page. */
+:root[data-theme="dark"] .mascot-bubble {
+  background: var(--surf-2);
+}
+.mascot-bubble-text {
+  display: block;
+}
+
+/* Her two controls (voice on / off, close the line): quiet icons with no
+   box, in a column beside her head while she speaks. A soft
+   halo of the screen's ground keeps them legible over her hair and over
+   either theme; 32 px hit areas, a little faint at rest. */
+.mascot-ctls {
+  position: absolute;
+  left: 70%;
+  top: 3%;
+  display: flex;
+  flex-direction: column;
+  animation: mascot-bubble-in var(--t-state) var(--ease-out);
+}
+.mascot-ctl {
+  --halo: color-mix(in srgb, var(--surf) 88%, transparent);
+  pointer-events: auto;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--ink);
+  opacity: 0.8;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    opacity var(--t-micro) linear,
+    transform var(--t-micro) var(--ease-out);
+}
+.mascot-ctl svg {
+  width: 18px;
+  height: 18px;
+  overflow: visible;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 1px var(--halo)) drop-shadow(0 0 2px var(--halo))
+    drop-shadow(0 0 3px var(--halo));
+}
+.mascot-ctl svg .fill {
+  fill: currentColor;
+}
+.mascot-bubble-voice[aria-pressed="false"] {
+  opacity: 0.6;
+}
+@media (hover: hover) and (pointer: fine) {
+  .mascot-ctl:hover {
+    opacity: 1;
+  }
+}
+.mascot-ctl:active {
+  transform: scale(0.92);
+}
+:root[data-keys] .mascot-ctl:focus {
+  opacity: 1;
+}
+
+@keyframes mascot-bubble-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mascot-figure,
+  .mascot-bubble,
+  .mascot-ctls,
+  .mascot-ctl {
+    transition: none;
+    animation: none;
+  }
+}

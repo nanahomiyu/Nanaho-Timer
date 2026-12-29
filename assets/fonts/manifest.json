@@ -1,0 +1,848 @@
+{
+  "schema": 1,
+  "about": "Nanaho Timer font assets: renamed OFL subsets. See NOTICE.md for licences.",
+  "fontTools": "4.69.1",
+  "stacks": {
+    "en": [
+      "latin",
+      "tc",
+      "sc",
+      "jp"
+    ],
+    "zh-Hant": [
+      "latin",
+      "tc"
+    ],
+    "zh-Hans": [
+      "latin",
+      "sc"
+    ],
+    "ja": [
+      "latin",
+      "jp"
+    ]
+  },
+  "endonymFace": {
+    "en": "latin",
+    "zh-Hant": "tc",
+    "zh-Hans": "sc",
+    "ja": "jp"
+  },
+  "inputs": {
+    "i18nChars": {
+      "en": 80,
+      "zh-Hant": 630,
+      "zh-Hans": 629,
+      "ja": 528
+    },
+    "platformChars": {
+      "en": 81,
+      "zh-Hant": 622,
+      "zh-Hans": 625,
+      "ja": 517
+    },
+    "extrasSha256": "23f9264614048b0ed195b2131f14edea19d59c48d57de760a31e5e78263ca75f",
+    "ordersDataIncluded": true,
+    "mascotPagesIncluded": true
+  },
+  "sources": {
+    "atkinson": {
+      "url": "https://raw.githubusercontent.com/google/fonts/ea38d571f5afd617cab890d5e86377c75ced3e99/ofl/atkinsonhyperlegiblemono/AtkinsonHyperlegibleMono%5Bwght%5D.ttf",
+      "sha256": "5ce8b1698d1ded7dff2178c1a3ad159470085a58ea239e8b2cb88f4fb4a6f646"
+    },
+    "b612": {
+      "url": "https://raw.githubusercontent.com/google/fonts/ea38d571f5afd617cab890d5e86377c75ced3e99/ofl/b612mono/B612Mono-Bold.ttf",
+      "sha256": "b467b1d19fdabed42be51d87e38c86645ceeff2f828f294775188d00d1fd68ca"
+    },
+    "chiron": {
+      "url": "https://raw.githubusercontent.com/google/fonts/ea38d571f5afd617cab890d5e86377c75ced3e99/ofl/chirongoroundtc/ChironGoRoundTC%5Bwght%5D.ttf",
+      "sha256": "47cd5ff5153799d4c0d05bcc64da849e13b8eb842e46728a66bf2d52c480231f"
+    },
+    "dseg": {
+      "url": "https://github.com/keshikan/DSEG/releases/download/v0.46/fonts-DSEG_v046.zip",
+      "sha256": "a6c2f43520971ca8067262e78d49025e605f749bf716ec5394bad9a0ee1c238c",
+      "member": "fonts-DSEG_v046/DSEG7-Classic/DSEG7Classic-Bold.ttf",
+      "memberSha256": "d16181c4eeae29e695ca547ee9be437d01d4909ac1f8f349f04176dc6858873b"
+    },
+    "gensen-jp-b": {
+      "url": "https://github.com/ButTaiwan/gensen-font/releases/download/v2.100/GenSenRounded2JP-otf.zip",
+      "sha256": "46ffa91ab7f21aeafac510b355ee9d546632e366574ed47f21c2dd614f859fd0",
+      "member": "GenSenRounded2JP-B.otf",
+      "memberSha256": "e3aa6b8f84f21183f6e081353d04985f55ce0bb135871c183f8b5e1348ca8dbc"
+    },
+    "gensen-jp-r": {
+      "url": "https://github.com/ButTaiwan/gensen-font/releases/download/v2.100/GenSenRounded2JP-otf.zip",
+      "sha256": "46ffa91ab7f21aeafac510b355ee9d546632e366574ed47f21c2dd614f859fd0",
+      "member": "GenSenRounded2JP-R.otf",
+      "memberSha256": "e38bd223abead6a1183f8c85f38ea2dfbbc0b43f129cf97f88c29b5979d0056f"
+    },
+    "gsf": {
+      "url": "https://raw.githubusercontent.com/google/fonts/ea38d571f5afd617cab890d5e86377c75ced3e99/ofl/googlesansflex/GoogleSansFlex%5BROND%2Copsz%2Cslnt%2Cwdth%2Cwght%5D.ttf",
+      "sha256": "a9ac770798857d5e8ac593ced42b22e40a7c08cec98319f92b0eccc2783a77ba"
+    },
+    "jetbrains": {
+      "url": "https://raw.githubusercontent.com/google/fonts/ea38d571f5afd617cab890d5e86377c75ced3e99/ofl/jetbrainsmono/JetBrainsMono%5Bwght%5D.ttf",
+      "sha256": "48715a42ec242c21e9f02692891e147d022299a52e48d5e413e1a942193ffeda"
+    },
+    "overpass": {
+      "url": "https://raw.githubusercontent.com/google/fonts/ea38d571f5afd617cab890d5e86377c75ced3e99/ofl/overpassmono/OverpassMono%5Bwght%5D.ttf",
+      "sha256": "49f230e10251608f0ae1a2ce46be768d7b9ddcbe5cdca2e9f6b762fcbce1ae4f"
+    },
+    "repo-inter": {
+      "path": "assets/fonts/Inter-Bold.ttf",
+      "sha256": "0cb1bc1335372d9e3a0cf6f5311c7cce87af90d2a777fdeec18be605a2a70bc1"
+    },
+    "wenyuan-sc-b": {
+      "url": "https://github.com/takushun-wu/WenYuanFonts/releases/download/v1.110/WenYuanRoundedSC-TTF.7z",
+      "sha256": "e3f8427f2ab5f5e95b4059d20fc47062162b4cfbf390061aeb773bfc0a4145e5",
+      "member": "WenYuanRoundedSC-Bold.ttf",
+      "memberSha256": "f4a7b99dd1f1c6acc219d1f243719aa41e48a9f44182f380a6dac2e5458f48cf"
+    },
+    "wenyuan-sc-r": {
+      "url": "https://github.com/takushun-wu/WenYuanFonts/releases/download/v1.110/WenYuanRoundedSC-TTF.7z",
+      "sha256": "e3f8427f2ab5f5e95b4059d20fc47062162b4cfbf390061aeb773bfc0a4145e5",
+      "member": "WenYuanRoundedSC-Regular.ttf",
+      "memberSha256": "8609ea189b6cedef06f842486702a8132732eb98df11f2db161b04745cdd2bca"
+    }
+  },
+  "licenses": {
+    "licenses/CREDITS-ChironGoRoundTC.md": {
+      "sha256": "0094428d514f463d78f37506961b84e98cccd708573c4f12661ff6d989cd2483",
+      "bytes": 4603
+    },
+    "licenses/OFL-AtkinsonHyperlegibleMono.txt": {
+      "sha256": "1ebb31cf7393164f20d10c1d48406cddb5314feff8465531cf1e4ba37e9dd740",
+      "bytes": 4436
+    },
+    "licenses/OFL-B612.txt": {
+      "sha256": "41eb0cf56ee1bae213d4a5c650fe60d936bdeda605d3cc6abd7a1720f6083e62",
+      "bytes": 4377
+    },
+    "licenses/OFL-ChironGoRoundTC.txt": {
+      "sha256": "7b9cc84fe1935d1418de4af57b4106038fb836b3a162e1b86507c7fc8543a759",
+      "bytes": 4451
+    },
+    "licenses/OFL-DSEG.txt": {
+      "sha256": "0078fc35ed2558875852931b89c66e83fd9391fc9f325f6112667d9ca373ac62",
+      "bytes": 4392
+    },
+    "licenses/OFL-GenSenRounded2.txt": {
+      "sha256": "d84b652ca46586043946969a33c1dbf5a43028440825ae744a325965bec4c8fb",
+      "bytes": 4464
+    },
+    "licenses/OFL-GoogleSansFlex.txt": {
+      "sha256": "157713e50cf5033c08b79959e2ece86b064daed73cfff8e4cadb8cbf4401414c",
+      "bytes": 4396
+    },
+    "licenses/OFL-Inter.txt": {
+      "sha256": "262481e844521b326f5ecd053e59b98c8b2da78c8ee1bdbb6e8174305e54935a",
+      "bytes": 4380
+    },
+    "licenses/OFL-JetBrainsMono.txt": {
+      "sha256": "b2fe5e8987594e9ffd1d2ca52a2f5d73eb8335243893c5d6254b5ad69269591d",
+      "bytes": 4399
+    },
+    "licenses/OFL-OverpassMono.txt": {
+      "sha256": "86e5ff25c701ec446d20b1a85b02ee6d36de8503a7288a4c948f5459809af1f0",
+      "bytes": 4392
+    },
+    "licenses/OFL-WenYuanRounded.txt": {
+      "sha256": "c149e69d2e578e94e3fb8dd96e0f687757fbd00a63603d0a8979ec49237cf8be",
+      "bytes": 5399
+    },
+    "licenses/TRADEMARKS-GoogleSansFlex.md": {
+      "sha256": "5cad381c0828db656f32a787a1eff76db3303c74ec4f94668ae9fc2873ffe42f",
+      "bytes": 1585
+    }
+  },
+  "fonts": [
+    {
+      "id": "ui-latin-regular",
+      "role": "ui",
+      "group": "latin",
+      "family": "Nanaho UI Latin",
+      "style": "Regular",
+      "weight": 400,
+      "postscriptName": "NanahoUILatin-Regular",
+      "renamedFrom": "Google Sans Flex",
+      "upstreamVersion": "google/fonts ea38d57",
+      "source": "gsf",
+      "instance": {
+        "opsz": 18,
+        "wdth": 100,
+        "ROND": 100,
+        "slnt": 0,
+        "wght": 400
+      },
+      "files": {
+        "ttf": {
+          "path": "ttf/NanahoUI-Latin-Regular.ttf",
+          "bytes": 58432,
+          "sha256": "134d88cd4cf958cf152cf4dd6f40ecdd700a5a1b887f6a3745ae0d8f31335cea"
+        },
+        "woff2": {
+          "path": "woff2/NanahoUI-Latin-Regular.woff2",
+          "bytes": 20660,
+          "sha256": "6d5f892c4516c5e53cd4a424f57ed423bca81ee792ea76657fb278d9eab18e77"
+        }
+      },
+      "glyphs": 309,
+      "codepoints": 209,
+      "license": {
+        "spdx": "OFL-1.1",
+        "files": [
+          "licenses/OFL-GoogleSansFlex.txt",
+          "licenses/TRADEMARKS-GoogleSansFlex.md"
+        ],
+        "copyright": "Copyright 2015 The Google Sans Flex Authors (https://github.com/googlefonts/googlesans-flex)",
+        "reservedFontNames": []
+      },
+      "locales": [
+        "en"
+      ],
+      "missingRequested": "′″№←↑→↓↔♪✓✕"
+    },
+    {
+      "id": "ui-tc-regular",
+      "role": "ui",
+      "group": "tc",
+      "family": "Nanaho UI TC",
+      "style": "Regular",
+      "weight": 400,
+      "postscriptName": "NanahoUITC-Regular",
+      "renamedFrom": "Chiron GoRound TC",
+      "upstreamVersion": "google/fonts ea38d57",
+      "source": "chiron",
+      "instance": {
+        "wght": 400
+      },
+      "files": {
+        "ttf": {
+          "path": "ttf/NanahoUI-TC-Regular.ttf",
+          "bytes": 465052,
+          "sha256": "6724354e154f4ec8616ea4cb80ff7a194b7b5225605710a57ce35185bfdb7cdf"
+        },
+        "woff2": {
+          "path": "woff2/NanahoUI-TC-Regular.woff2",
+          "bytes": 229976,
+          "sha256": "d163bdce7e11a470691154788f53cd6561f4a023c19be359e95a37f87484737d"
+        }
+      },
+      "glyphs": 965,
+      "codepoints": 966,
+      "license": {
+        "spdx": "OFL-1.1",
+        "files": [
+          "licenses/OFL-ChironGoRoundTC.txt",
+          "licenses/CREDITS-ChironGoRoundTC.md"
+        ],
+        "copyright": "Copyright 2025 The Chiron GoRound TC Project Authors (https://github.com/chiron-fonts/chiron-go-round-tc); based on Source Han Sans (Adobe) and Nunito Sans",
+        "reservedFontNames": []
+      },
+      "locales": [
+        "zh-Hant"
+      ],
+      "missingRequested": "✕"
+    },
+    {
+      "id": "ui-sc-regular",
+      "role": "ui",
+      "group": "sc",
+      "family": "Nanaho UI SC",
+      "style": "Regular",
+      "weight": 400,
+      "postscriptName": "NanahoUISC-Regular",
+      "renamedFrom": "WenYuan Rounded SC",
+      "upstreamVersion": "1.110",
+      "source": "wenyuan-sc-r",
+      "instance": {},
+      "files": {
+        "ttf": {
+          "path": "ttf/NanahoUI-SC-Regular.ttf",
+          "bytes": 331496,
+          "sha256": "9ad8bcbe3bf10c3f3a6c2150d93506d82ab4a479a9bde9c60d756fe3a94a277e"
+        },
+        "woff2": {
+          "path": "woff2/NanahoUI-SC-Regular.woff2",
+          "bytes": 180356,
+          "sha256": "ef0344cacd8c2ce16f84dbdbdccaf37d8f108e03d88214001f46fbf479d5eece"
+        }
+      },
+      "glyphs": 955,
+      "codepoints": 956,
+      "license": {
+        "spdx": "OFL-1.1",
+        "files": [
+          "licenses/OFL-WenYuanRounded.txt"
+        ],
+        "copyright": "Copyright (c) 2024-2026 Takushun Wu (https://github.com/takushun-wu/), with Reserved Font Name 'WenYuan Rounded', '文渊圆体', '文源圆体'; portions (c) 2010-2025 Adobe, with Reserved Font Name 'Source'",
+        "reservedFontNames": [
+          "WenYuan Rounded",
+          "文渊圆体",
+          "文源圆体",
+          "Source"
+        ]
+      },
+      "locales": [
+        "zh-Hans"
+      ],
+      "missingRequested": "✕"
+    },
+    {
+      "id": "ui-jp-regular",
+      "role": "ui",
+      "group": "jp",
+      "family": "Nanaho UI JP",
+      "style": "Regular",
+      "weight": 400,
+      "postscriptName": "NanahoUIJP-Regular",
+      "renamedFrom": "GenSen Rounded 2 JP",
+      "upstreamVersion": "2.100",
+      "source": "gensen-jp-r",
+      "instance": {},
+      "files": {
+        "ttf": {
+          "path": "ttf/NanahoUI-JP-Regular.ttf",
+          "bytes": 268612,
+          "sha256": "8a325152473f7d3a9a0faefcf614137515b92a582c79830df55e7361705495a4"
+        },
+        "woff2": {
+          "path": "woff2/NanahoUI-JP-Regular.woff2",
+          "bytes": 163604,
+          "sha256": "1f067125ec315d19d1affe0fb8f623e4c2ccb01f4e12fd18ade81a8f0cbe4dc3"
+        }
+      },
+      "glyphs": 934,
+      "codepoints": 936,
+      "license": {
+        "spdx": "OFL-1.1",
+        "files": [
+          "licenses/OFL-GenSenRounded2.txt"
+        ],
+        "copyright": "Based on Source Han Sans, copyright 2014-2019 Adobe, with Reserved Font Name 'Source'; GenSen Rounded 2 by ButTaiwan",
+        "reservedFontNames": [
+          "Source"
+        ]
+      },
+      "locales": [
+        "ja"
+      ],
+      "missingRequested": "✕"
+    },
+    {
+      "id": "ui-latin-bold",
+      "role": "ui",
+      "group": "latin",
+      "family": "Nanaho UI Latin",
+      "style": "Bold",
+      "weight": 700,
+      "postscriptName": "NanahoUILatin-Bold",
+      "renamedFrom": "Google Sans Flex",
+      "upstreamVersion": "google/fonts ea38d57",
+      "source": "gsf",
+      "instance": {
+        "opsz": 18,
+        "wdth": 100,
+        "ROND": 100,
+        "slnt": 0,
+        "wght": 700
+      },
+      "files": {
+        "ttf": {
+          "path": "ttf/NanahoUI-Latin-Bold.ttf",
+          "bytes": 58456,
+          "sha256": "1800662e057e93530ee313d5db8ad54cf773e6f27b3ef4274db810cc494b2ca8"
+        },
+        "woff2": {
+          "path": "woff2/NanahoUI-Latin-Bold.woff2",
+          "bytes": 22084,
+          "sha256": "073293e288d6034c16ba96735ab24411bc2846b947d93ed9a00c4383a3d2f59d"
+        }
+      },
+      "glyphs": 309,
+      "codepoints": 209,
+      "license": {
+        "spdx": "OFL-1.1",
+        "files": [
+          "licenses/OFL-GoogleSansFlex.txt",
+          "licenses/TRADEMARKS-GoogleSansFlex.md"
+        ],
+        "copyright": "Copyright 2015 The Google Sans Flex Authors (https://github.com/googlefonts/googlesans-flex)",
+        "reservedFontNames": []
+      },
+      "locales": [
+        "en"
+      ],
+      "missingRequested": "′″№←↑→↓↔♪✓✕"
+    },
+    {
+      "id": "ui-tc-bold",
+      "role": "ui",
+      "group": "tc",
+      "family": "Nanaho UI TC",
+      "style": "Bold",
+      "weight": 700,
+      "postscriptName": "NanahoUITC-Bold",
+      "renamedFrom": "Chiron GoRound TC",
+      "upstreamVersion": "google/fonts ea38d57",
+      "source": "chiron",
+      "instance": {
+        "wght": 700
+      },
+      "files": {
+        "ttf": {
+          "path": "ttf/NanahoUI-TC-Bold.ttf",
+          "bytes": 464924,
+          "sha256": "63484d9487370268fae517f25b85d5276bb955c7980d09e95a0941f1e6b20d72"
+        },
+        "woff2": {
+          "path": "woff2/NanahoUI-TC-Bold.woff2",
+          "bytes": 238508,
+          "sha256": "2382dce27025244e439cd7ba5083a4a5cf9b4b72f1d9ac5f4c0794a2b3becd8c"
+        }
+      },
+      "glyphs": 965,
+      "codepoints": 966,
+      "license": {
+        "spdx": "OFL-1.1",
+        "files": [
+          "licenses/OFL-ChironGoRoundTC.txt",
+          "licenses/CREDITS-ChironGoRoundTC.md"
+        ],
+        "copyright": "Copyright 2025 The Chiron GoRound TC Project Authors (https://github.com/chiron-fonts/chiron-go-round-tc); based on Source Han Sans (Adobe) and Nunito Sans",
+        "reservedFontNames": []
+      },
+      "locales": [
+        "zh-Hant"
+      ],
+      "missingRequested": "✕"
+    },
+    {
+      "id": "ui-sc-bold",
+      "role": "ui",
+      "group": "sc",
+      "family": "Nanaho UI SC",
+      "style": "Bold",
+      "weight": 700,
+      "postscriptName": "NanahoUISC-Bold",
+      "renamedFrom": "WenYuan Rounded SC",
+      "upstreamVersion": "1.110",
+      "source": "wenyuan-sc-b",
+      "instance": {},
+      "files": {
+        "ttf": {
+          "path": "ttf/NanahoUI-SC-Bold.ttf",
+          "bytes": 326248,
+          "sha256": "c2b4b7e7935a40f555700cdae168dd6f3087a2017b59581d76e8abde58753d03"
+        },
+        "woff2": {
+          "path": "woff2/NanahoUI-SC-Bold.woff2",
+          "bytes": 182604,
+          "sha256": "fedf8d70bcf397b076324ae1d119bde50a1feba30069d332b02b08505af3a91a"
+        }
+      },
+      "glyphs": 955,
+      "codepoints": 956,
+      "license": {
+        "spdx": "OFL-1.1",
+        "files": [
+          "licenses/OFL-WenYuanRounded.txt"
+        ],
+        "copyright": "Copyright (c) 2024-2026 Takushun Wu (https://github.com/takushun-wu/), with Reserved Font Name 'WenYuan Rounded', '文渊圆体', '文源圆体'; portions (c) 2010-2025 Adobe, with Reserved Font Name 'Source'",
+        "reservedFontNames": [
+          "WenYuan Rounded",
+          "文渊圆体",
+          "文源圆体",
+          "Source"
+        ]
+      },
+      "locales": [
+        "zh-Hans"
+      ],
+      "missingRequested": "✕"
+    },
+    {
+      "id": "ui-jp-bold",
+      "role": "ui",
+      "group": "jp",
+      "family": "Nanaho UI JP",
+      "style": "Bold",
+      "weight": 700,
+      "postscriptName": "NanahoUIJP-Bold",
+      "renamedFrom": "GenSen Rounded 2 JP",
+      "upstreamVersion": "2.100",
+      "source": "gensen-jp-b",
+      "instance": {},
+      "files": {
+        "ttf": {
+          "path": "ttf/NanahoUI-JP-Bold.ttf",
+          "bytes": 261208,
+          "sha256": "07340dd0643a5589b6783b9eed663527960a4b1e79645bf3807fb7c351624c55"
+        },
+        "woff2": {
+          "path": "woff2/NanahoUI-JP-Bold.woff2",
+          "bytes": 167316,
+          "sha256": "ac39e86728205b4811edefc730d69a3e38dc0a6477783b19107ef253745e1e66"
+        }
+      },
+      "glyphs": 934,
+      "codepoints": 936,
+      "license": {
+        "spdx": "OFL-1.1",
+        "files": [
+          "licenses/OFL-GenSenRounded2.txt"
+        ],
+        "copyright": "Based on Source Han Sans, copyright 2014-2019 Adobe, with Reserved Font Name 'Source'; GenSen Rounded 2 by ButTaiwan",
+        "reservedFontNames": [
+          "Source"
+        ]
+      },
+      "locales": [
+        "ja"
+      ],
+      "missingRequested": "✕"
+    },
+    {
+      "id": "timer-inter",
+      "role": "timer",
+      "group": "inter",
+      "family": "Nanaho Timer Inter",
+      "style": "Bold",
+      "weight": 700,
+      "postscriptName": "NanahoTimerInter-Bold",
+      "renamedFrom": "Inter",
+      "upstreamVersion": "4.0",
+      "source": "repo-inter",
+      "instance": {},
+      "files": {
+        "ttf": {
+          "path": "ttf/NanahoTimer-Inter.ttf",
+          "bytes": 4488,
+          "sha256": "7b1f80488dbdf7c2d672aad8ca0b8d541a4bc4ae2b822c01904d4f2036420055"
+        },
+        "woff2": {
+          "path": "woff2/NanahoTimer-Inter.woff2",
+          "bytes": 2296,
+          "sha256": "55934bab5d835b73b3732ac0def6fd194bd56bfa50962a130533349e2d0dcf51"
+        }
+      },
+      "glyphs": 36,
+      "codepoints": 21,
+      "license": {
+        "spdx": "OFL-1.1",
+        "files": [
+          "licenses/OFL-Inter.txt"
+        ],
+        "copyright": "Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter)",
+        "reservedFontNames": []
+      },
+      "tabular": true,
+      "digitAdvance": 1324,
+      "unitsPerEm": 2048,
+      "missingOptional": ""
+    },
+    {
+      "id": "timer-flex",
+      "role": "timer",
+      "group": "flex",
+      "family": "Nanaho Timer Flex",
+      "style": "Bold",
+      "weight": 700,
+      "postscriptName": "NanahoTimerFlex-Bold",
+      "renamedFrom": "Google Sans Flex",
+      "upstreamVersion": "google/fonts ea38d57",
+      "source": "gsf",
+      "instance": {
+        "opsz": 36,
+        "wdth": 100,
+        "wght": 700,
+        "ROND": 100,
+        "slnt": 0
+      },
+      "files": {
+        "ttf": {
+          "path": "ttf/NanahoTimer-Flex.ttf",
+          "bytes": 4896,
+          "sha256": "92e651502366a73d276b074f8964f0faf2590b18135269e2d29618d6c1c55f7d"
+        },
+        "woff2": {
+          "path": "woff2/NanahoTimer-Flex.woff2",
+          "bytes": 2504,
+          "sha256": "233ee0bc81edccbb10cbe0fd4247a001fd019503eab30c99a3a39d5cda88bec8"
+        }
+      },
+      "glyphs": 33,
+      "codepoints": 21,
+      "license": {
+        "spdx": "OFL-1.1",
+        "files": [
+          "licenses/OFL-GoogleSansFlex.txt",
+          "licenses/TRADEMARKS-GoogleSansFlex.md"
+        ],
+        "copyright": "Copyright 2015 The Google Sans Flex Authors (https://github.com/googlefonts/googlesans-flex)",
+        "reservedFontNames": []
+      },
+      "tabular": true,
+      "digitAdvance": 1318,
+      "unitsPerEm": 2000,
+      "missingOptional": ""
+    },
+    {
+      "id": "timer-chiron",
+      "role": "timer",
+      "group": "chiron",
+      "family": "Nanaho Timer Chiron",
+      "style": "Bold",
+      "weight": 700,
+      "postscriptName": "NanahoTimerChiron-Bold",
+      "renamedFrom": "Chiron GoRound TC",
+      "upstreamVersion": "google/fonts ea38d57",
+      "source": "chiron",
+      "instance": {
+        "wght": 700
+      },
+      "files": {
+        "ttf": {
+          "path": "ttf/NanahoTimer-Chiron.ttf",
+          "bytes": 5400,
+          "sha256": "f77a45b485fbd966426be6b090c7bc62a5bb72811a11eb1b0cdee0c701d6a24c"
+        },
+        "woff2": {
+          "path": "woff2/NanahoTimer-Chiron.woff2",
+          "bytes": 2724,
+          "sha256": "1b8a47bf95fe471ad7500c3cb3c11813053582dbfbfe7eaabb144de109e7ebc9"
+        }
+      },
+      "glyphs": 22,
+      "codepoints": 21,
+      "license": {
+        "spdx": "OFL-1.1",
+        "files": [
+          "licenses/OFL-ChironGoRoundTC.txt",
+          "licenses/CREDITS-ChironGoRoundTC.md"
+        ],
+        "copyright": "Copyright 2025 The Chiron GoRound TC Project Authors (https://github.com/chiron-fonts/chiron-go-round-tc); based on Source Han Sans (Adobe) and Nunito Sans",
+        "reservedFontNames": []
+      },
+      "tabular": true,
+      "digitAdvance": 600,
+      "unitsPerEm": 1000,
+      "missingOptional": ""
+    },
+    {
+      "id": "timer-atkinson",
+      "role": "timer",
+      "group": "atkinson",
+      "family": "Nanaho Timer Atkinson",
+      "style": "Bold",
+      "weight": 700,
+      "postscriptName": "NanahoTimerAtkinson-Bold",
+      "renamedFrom": "Atkinson Hyperlegible Mono",
+      "upstreamVersion": "google/fonts ea38d57",
+      "source": "atkinson",
+      "instance": {
+        "wght": 700
+      },
+      "files": {
+        "ttf": {
+          "path": "ttf/NanahoTimer-Atkinson.ttf",
+          "bytes": 4448,
+          "sha256": "0f15c8689f3dfd2d1072be53c8cbe09b422b5c579888a32e3a45ab7d3090f919"
+        },
+        "woff2": {
+          "path": "woff2/NanahoTimer-Atkinson.woff2",
+          "bytes": 2172,
+          "sha256": "1f1c5b4c539dd82eef79a75b71b231509b0798a3e62fe8d854e9287d28a58993"
+        }
+      },
+      "glyphs": 22,
+      "codepoints": 21,
+      "license": {
+        "spdx": "OFL-1.1",
+        "files": [
+          "licenses/OFL-AtkinsonHyperlegibleMono.txt"
+        ],
+        "copyright": "Copyright 2020-2024 The Atkinson Hyperlegible Mono Project Authors",
+        "reservedFontNames": []
+      },
+      "tabular": true,
+      "digitAdvance": 632,
+      "unitsPerEm": 1000,
+      "missingOptional": ""
+    },
+    {
+      "id": "timer-b612",
+      "role": "timer",
+      "group": "b612",
+      "family": "Nanaho Timer B612",
+      "style": "Bold",
+      "weight": 700,
+      "postscriptName": "NanahoTimerB612-Bold",
+      "renamedFrom": "B612 Mono",
+      "upstreamVersion": "google/fonts ea38d57",
+      "source": "b612",
+      "instance": {},
+      "files": {
+        "ttf": {
+          "path": "ttf/NanahoTimer-B612.ttf",
+          "bytes": 4716,
+          "sha256": "52abb9ffead74fcfaeffeaac1b4014a4c88528788ca1a4fb9564281aad85a320"
+        },
+        "woff2": {
+          "path": "woff2/NanahoTimer-B612.woff2",
+          "bytes": 2604,
+          "sha256": "0e5bc81bdaceb882b3f0d03fffd21fcb94e144d2d9b87eeb96e87e0700355e0f"
+        }
+      },
+      "glyphs": 22,
+      "codepoints": 21,
+      "license": {
+        "spdx": "OFL-1.1",
+        "files": [
+          "licenses/OFL-B612.txt"
+        ],
+        "copyright": "Copyright 2012 The B612 Project Authors (https://github.com/polarsys/b612)",
+        "reservedFontNames": []
+      },
+      "tabular": true,
+      "digitAdvance": 1300,
+      "unitsPerEm": 2000,
+      "missingOptional": ""
+    },
+    {
+      "id": "timer-overpass",
+      "role": "timer",
+      "group": "overpass",
+      "family": "Nanaho Timer Overpass",
+      "style": "Bold",
+      "weight": 700,
+      "postscriptName": "NanahoTimerOverpass-Bold",
+      "renamedFrom": "Overpass Mono",
+      "upstreamVersion": "google/fonts ea38d57",
+      "source": "overpass",
+      "instance": {
+        "wght": 700
+      },
+      "files": {
+        "ttf": {
+          "path": "ttf/NanahoTimer-Overpass.ttf",
+          "bytes": 4420,
+          "sha256": "3264e76059b8968402e85d9f8e50627dcd9edfa98c448a29045707e11baec0a5"
+        },
+        "woff2": {
+          "path": "woff2/NanahoTimer-Overpass.woff2",
+          "bytes": 2212,
+          "sha256": "55c566d0e0cc5b33db216b627e43b7f9aaf4c7c530c2af5b792b0644b213458c"
+        }
+      },
+      "glyphs": 22,
+      "codepoints": 21,
+      "license": {
+        "spdx": "OFL-1.1",
+        "files": [
+          "licenses/OFL-OverpassMono.txt"
+        ],
+        "copyright": "Copyright 2021 The Overpass Project Authors (https://github.com/RedHatOfficial/Overpass)",
+        "reservedFontNames": []
+      },
+      "tabular": true,
+      "digitAdvance": 1232,
+      "unitsPerEm": 2000,
+      "missingOptional": ""
+    },
+    {
+      "id": "timer-jetbrains",
+      "role": "timer",
+      "group": "jetbrains",
+      "family": "Nanaho Timer JetBrains",
+      "style": "Bold",
+      "weight": 700,
+      "postscriptName": "NanahoTimerJetBrains-Bold",
+      "renamedFrom": "JetBrains Mono",
+      "upstreamVersion": "google/fonts ea38d57",
+      "source": "jetbrains",
+      "instance": {
+        "wght": 700
+      },
+      "files": {
+        "ttf": {
+          "path": "ttf/NanahoTimer-JetBrains.ttf",
+          "bytes": 4160,
+          "sha256": "de9d85219d41595b1a7568115e14f72139512d39d15f0c415636d1efd733d438"
+        },
+        "woff2": {
+          "path": "woff2/NanahoTimer-JetBrains.woff2",
+          "bytes": 1984,
+          "sha256": "9fbdcc374502689cf2acb5fe2bf7b67d434971f0083955db5ecace5780a9505d"
+        }
+      },
+      "glyphs": 22,
+      "codepoints": 21,
+      "license": {
+        "spdx": "OFL-1.1",
+        "files": [
+          "licenses/OFL-JetBrainsMono.txt"
+        ],
+        "copyright": "Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)",
+        "reservedFontNames": []
+      },
+      "tabular": true,
+      "digitAdvance": 600,
+      "unitsPerEm": 1000,
+      "missingOptional": ""
+    },
+    {
+      "id": "timer-seg7",
+      "role": "timer",
+      "group": "seg7",
+      "family": "Nanaho Timer Seg7",
+      "style": "Bold",
+      "weight": 700,
+      "postscriptName": "NanahoTimerSeg7-Bold",
+      "renamedFrom": "DSEG7 Classic",
+      "upstreamVersion": "0.46",
+      "source": "dseg",
+      "instance": {},
+      "files": {
+        "ttf": {
+          "path": "ttf/NanahoTimer-Seg7.ttf",
+          "bytes": 16752,
+          "sha256": "15ddb4e86e6d2e971907b42c7b957dfee7a071ad7f7532c6d0e6b30da3f0ba5f"
+        },
+        "woff2": {
+          "path": "woff2/NanahoTimer-Seg7.woff2",
+          "bytes": 4444,
+          "sha256": "af31f133d533c7833d9978282f3a1acb88763a800e3f1de186422253da642426"
+        }
+      },
+      "glyphs": 17,
+      "codepoints": 16,
+      "license": {
+        "spdx": "OFL-1.1",
+        "files": [
+          "licenses/OFL-DSEG.txt"
+        ],
+        "copyright": "Copyright (c) 2017, keshikan (http://www.keshikan.net), with Reserved Font Name \"DSEG\"",
+        "reservedFontNames": [
+          "DSEG"
+        ]
+      },
+      "tabular": true,
+      "digitAdvance": 816,
+      "unitsPerEm": 1000,
+      "missingOptional": "+,%±−"
+    }
+  ],
+  "totals": {
+    "ttf": {
+      "ui": 2234428,
+      "timer": 49280,
+      "all": 2283708
+    },
+    "woff2": {
+      "ui": 1205108,
+      "timer": 20940,
+      "all": 1226048
+    }
+  }
+}

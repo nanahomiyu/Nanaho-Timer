@@ -1,0 +1,7 @@
+# Android: 16 KB page alignment for the 64-bit ABIs (Play requirement since
+# Android 15; armeabi-v7a stays 4 KB, which the requirement allows).
+[target.aarch64-linux-android]
+rustflags = ["-C", "link-arg=-Wl,-z,max-page-size=16384"]
+
+[target.x86_64-linux-android]
+rustflags = ["-C", "link-arg=-Wl,-z,max-page-size=16384"]

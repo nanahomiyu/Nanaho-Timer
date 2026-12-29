@@ -1,0 +1,270 @@
+{
+  "_comment": "Generated from the timer TTFs in ttf/; do not edit. Font units, baseline-relative, y up.",
+  "schema": 1,
+  "faces": {
+    "inter": {
+      "unitsPerEm": 2048,
+      "hhea": {
+        "ascender": 1984,
+        "descender": -494,
+        "lineGap": 0
+      },
+      "typo": {
+        "ascender": 1984,
+        "descender": -494,
+        "lineGap": 0
+      },
+      "win": {
+        "ascent": 1984,
+        "descent": 494
+      },
+      "useTypoMetrics": true,
+      "capHeight": 1490,
+      "digitAdvance": 1324,
+      "colonAdvance": 550,
+      "digits": {
+        "xMin": 66,
+        "yMin": -22,
+        "xMax": 1258,
+        "yMax": 1512
+      },
+      "colon": {
+        "xMin": 104,
+        "yMin": 167,
+        "xMax": 450,
+        "yMax": 1253
+      }
+    },
+    "flex": {
+      "unitsPerEm": 2000,
+      "hhea": {
+        "ascender": 1932,
+        "descender": -572,
+        "lineGap": 0
+      },
+      "typo": {
+        "ascender": 1932,
+        "descender": -572,
+        "lineGap": 0
+      },
+      "win": {
+        "ascent": 2452,
+        "descent": 999
+      },
+      "useTypoMetrics": true,
+      "capHeight": 1432,
+      "digitAdvance": 1318,
+      "colonAdvance": 659,
+      "digits": {
+        "xMin": 77,
+        "yMin": -33,
+        "xMax": 1236,
+        "yMax": 1465
+      },
+      "colon": {
+        "xMin": 136,
+        "yMin": 184,
+        "xMax": 523,
+        "yMax": 1252
+      }
+    },
+    "chiron": {
+      "unitsPerEm": 1000,
+      "hhea": {
+        "ascender": 970,
+        "descender": -210,
+        "lineGap": 0
+      },
+      "typo": {
+        "ascender": 970,
+        "descender": -210,
+        "lineGap": 0
+      },
+      "win": {
+        "ascent": 1810,
+        "descent": 1050
+      },
+      "useTypoMetrics": true,
+      "capHeight": 700,
+      "digitAdvance": 600,
+      "colonAdvance": 259,
+      "digits": {
+        "xMin": 31,
+        "yMin": -10,
+        "xMax": 588,
+        "yMax": 715
+      },
+      "colon": {
+        "xMin": 45,
+        "yMin": -5,
+        "xMax": 214,
+        "yMax": 496
+      }
+    },
+    "atkinson": {
+      "unitsPerEm": 1000,
+      "hhea": {
+        "ascender": 984,
+        "descender": -316,
+        "lineGap": 0
+      },
+      "typo": {
+        "ascender": 984,
+        "descender": -316,
+        "lineGap": 0
+      },
+      "win": {
+        "ascent": 996,
+        "descent": 411
+      },
+      "useTypoMetrics": true,
+      "capHeight": 668,
+      "digitAdvance": 632,
+      "colonAdvance": 632,
+      "digits": {
+        "xMin": 34,
+        "yMin": -12,
+        "xMax": 598,
+        "yMax": 681
+      },
+      "colon": {
+        "xMin": 215,
+        "yMin": -12,
+        "xMax": 417,
+        "yMax": 524
+      }
+    },
+    "b612": {
+      "unitsPerEm": 2000,
+      "hhea": {
+        "ascender": 1930,
+        "descender": -500,
+        "lineGap": 0
+      },
+      "typo": {
+        "ascender": 1930,
+        "descender": -500,
+        "lineGap": 0
+      },
+      "win": {
+        "ascent": 1966,
+        "descent": 712
+      },
+      "useTypoMetrics": false,
+      "capHeight": 1500,
+      "digitAdvance": 1300,
+      "colonAdvance": 1300,
+      "digits": {
+        "xMin": 68,
+        "yMin": -17,
+        "xMax": 1200,
+        "yMax": 1520
+      },
+      "colon": {
+        "xMin": 103,
+        "yMin": -17,
+        "xMax": 498,
+        "yMax": 898
+      }
+    },
+    "overpass": {
+      "unitsPerEm": 2000,
+      "hhea": {
+        "ascender": 1766,
+        "descender": -766,
+        "lineGap": 0
+      },
+      "typo": {
+        "ascender": 1766,
+        "descender": -766,
+        "lineGap": 0
+      },
+      "win": {
+        "ascent": 2316,
+        "descent": 756
+      },
+      "useTypoMetrics": true,
+      "capHeight": 1400,
+      "digitAdvance": 1232,
+      "colonAdvance": 1232,
+      "digits": {
+        "xMin": 80,
+        "yMin": -24,
+        "xMax": 1160,
+        "yMax": 1424
+      },
+      "colon": {
+        "xMin": 458,
+        "yMin": -26,
+        "xMax": 774,
+        "yMax": 970
+      }
+    },
+    "jetbrains": {
+      "unitsPerEm": 1000,
+      "hhea": {
+        "ascender": 1020,
+        "descender": -300,
+        "lineGap": 0
+      },
+      "typo": {
+        "ascender": 1020,
+        "descender": -300,
+        "lineGap": 0
+      },
+      "win": {
+        "ascent": 1020,
+        "descent": 300
+      },
+      "useTypoMetrics": true,
+      "capHeight": 730,
+      "digitAdvance": 600,
+      "colonAdvance": 600,
+      "digits": {
+        "xMin": 55,
+        "yMin": -10,
+        "xMax": 552,
+        "yMax": 740
+      },
+      "colon": {
+        "xMin": 207,
+        "yMin": -10,
+        "xMax": 393,
+        "yMax": 560
+      }
+    },
+    "seg7": {
+      "unitsPerEm": 1000,
+      "hhea": {
+        "ascender": 1000,
+        "descender": 0,
+        "lineGap": 90
+      },
+      "typo": {
+        "ascender": 1000,
+        "descender": 0,
+        "lineGap": 90
+      },
+      "win": {
+        "ascent": 1000,
+        "descent": 0
+      },
+      "useTypoMetrics": true,
+      "capHeight": 1000,
+      "digitAdvance": 816,
+      "colonAdvance": 200,
+      "digits": {
+        "xMin": 99,
+        "yMin": 0,
+        "xMax": 717,
+        "yMax": 1000
+      },
+      "colon": {
+        "xMin": 38,
+        "yMin": 219,
+        "xMax": 162,
+        "yMax": 754
+      }
+    }
+  }
+}

@@ -29,6 +29,8 @@
     </array>
     <key>LSRequiresIPhoneOS</key>
     <true/>
+    <key>CADisableMinimumFrameDurationOnPhone</key>
+    <true/>
     <!-- REQUIRED for edge-to-edge layout. Without a launch-screen
          declaration iOS assumes a legacy fixed-resolution app and runs
          it letterboxed/scaled (black bars on iPad and notched iPhones).
@@ -61,18 +63,23 @@
         <string>UIInterfaceOrientationLandscapeLeft</string>
         <string>UIInterfaceOrientationLandscapeRight</string>
     </array>
-    <!-- Register the bundled Inter Bold font so UIFont / SwiftUI can
-         resolve it by family name. If the bundled .ttf is absent
-         FontLoader silently falls back to the system bold face with
-         monospacedDigit(). -->
+    <!-- Inter Bold for UIFont / SwiftUI by family name. The build copies
+         Inter-Bold.ttf to the bundle root (XcodeGen flattens the Fonts
+         group), so this Fonts/ entry matches nothing; the font is loaded
+         at runtime by FontLoader.registerBundledFonts()
+         (CTFontManagerRegisterFontsForURL). Do not point this key at the
+         real path: the runtime call would then fail as already registered
+         and FontLoader would report the system fallback. If the bundled
+         .ttf is absent FontLoader silently falls back to the system bold
+         face with monospacedDigit(). -->
     <key>UIAppFonts</key>
     <array>
         <string>Fonts/Inter-Bold.ttf</string>
     </array>
     <!-- ATS is enforced by default; this block makes the choice
          explicit for App Review and documents that Nanaho Timer's only
-         outbound traffic is UDP NTP on port 123 (handled via
-         NWConnection, outside ATS scope). No HTTPS or HTTP exceptions
+         outbound traffic is UDP NTP on port 123 (Network framework
+         UDP flows, outside ATS scope). No HTTPS or HTTP exceptions
          are needed; no telemetry; no analytics. -->
     <key>NSAppTransportSecurity</key>
     <dict>

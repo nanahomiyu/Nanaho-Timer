@@ -1,0 +1,27 @@
+[package]
+name = "nanaho_c"
+description = "Hand-written no_std C ABI of nanaho_core for the Apple apps (static XCFramework)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+# The apps link the staticlib.
+crate-type = ["staticlib", "rlib"]
+# no_std with its own panic handler, so never built as a (std, unwinding)
+# libtest harness.
+test = false
+doctest = false
+
+[features]
+# Builds the crate with std and without its panic handler, for host-side
+# checks of the C exports. Never enabled for the shipped library.
+host-test = []
+
+[dependencies]
+nanaho_core.workspace = true
+
+[lints]
+workspace = true

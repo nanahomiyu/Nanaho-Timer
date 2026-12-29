@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Application
+Name=Nanaho Timer
+Name[zh_TW]=七保計時器
+Name[zh_HK]=七保計時器
+Name[zh_CN]=七保计时器
+Name[ja]=七保タイマー
+Comment=Synchronized battle timer overlay
+Comment[zh_TW]=同步戰鬥計時器浮窗
+Comment[zh_HK]=同步戰鬥計時器浮窗
+Comment[zh_CN]=同步战斗计时器浮窗
+Comment[ja]=同期バトルタイマーのオーバーレイ
+Exec=nanaho-timer
+Icon=nanaho-timer
+Terminal=false
+Categories=Utility;Clock;
+StartupWMClass=nanaho-timer

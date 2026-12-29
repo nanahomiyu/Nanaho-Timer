@@ -22,16 +22,6 @@ enum PiPOffsetLayout: String, CaseIterable, Identifiable, Sendable {
 
     var id: String { rawValue }
 
-    /// Localization key for the segmented-control label (resolved by the
-    /// caller through ``LocalizationManager``).
-    var titleKey: String {
-        switch self {
-        case .auto: return "pip_offset_layout_auto"
-        case .bottom: return "pip_offset_layout_bottom"
-        case .sides: return "pip_offset_layout_sides"
-        }
-    }
-
     /// Aspect (width / height) at or above which ``auto`` resolves to
     /// ``sides``. 3.2 keeps a normal card (and borderline shapes like
     /// 460×145 ≈ 3.17) on the bottom row, and only flips genuinely thin-wide

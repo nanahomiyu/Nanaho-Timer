@@ -1,0 +1,3 @@
+<resources>
+    <color name="practice_ground">@color/setup_bg_dark</color>
+</resources>

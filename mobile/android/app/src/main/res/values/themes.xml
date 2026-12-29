@@ -1,11 +1,39 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <style name="Theme.NanahoTimer" parent="Theme.Material3.Light.NoActionBar">
-        <item name="colorPrimary">#2563EB</item>
-        <item name="colorSecondary">#2563EB</item>
-        <item name="colorPrimaryContainer">#DBE7FF</item>
-        <item name="colorOnPrimaryContainer">#0E2A75</item>
-        <item name="android:statusBarColor">@color/app_surface</item>
-        <item name="android:navigationBarColor">@color/app_surface</item>
-        <item name="android:windowBackground">@color/app_surface</item>
+        <item name="colorPrimary">#2869BF</item>
+        <item name="colorSecondary">#2869BF</item>
+        <item name="colorPrimaryContainer">#D8E7FB</item>
+        <item name="colorOnPrimaryContainer">#14203C</item>
+        <item name="android:statusBarColor">@color/setup_bg</item>
+        <item name="android:navigationBarColor">@color/setup_bg</item>
+        <item name="android:windowBackground">@color/setup_bg</item>
+    </style>
+
+    <!-- Android paints the starting window before AppCompat can read an in-app
+         dark override on a light device. MainActivity applies the saved ground
+         and bar appearance before drawing the setup screen. -->
+    <style name="Theme.NanahoTimer.Launch" parent="Theme.NanahoTimer">
+        <item name="android:windowBackground">@color/setup_bg_dark</item>
+        <item name="android:windowSplashScreenBackground" tools:targetApi="31">@color/setup_bg_dark</item>
+        <item name="android:statusBarColor">@color/setup_bg_dark</item>
+        <item name="android:navigationBarColor">@color/setup_bg_dark</item>
+    </style>
+
+    <style name="Theme.NanahoTimer.Fullscreen" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:windowBackground">@color/fullscreen_background</item>
+        <item name="android:windowSplashScreenBackground" tools:targetApi="31">@color/fullscreen_background</item>
+        <item name="android:statusBarColor">@color/fullscreen_background</item>
+        <item name="android:navigationBarColor">@color/fullscreen_background</item>
+    </style>
+
+    <!-- Battle practice: the window wears the pages' own ground, so entering, rotating into
+         landscape and leaving never flash another colour. -->
+    <style name="Theme.NanahoTimer.Practice" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">#2869BF</item>
+        <item name="android:windowBackground">@color/practice_ground</item>
+        <item name="android:windowSplashScreenBackground" tools:targetApi="31">@color/practice_ground</item>
+        <item name="android:statusBarColor">@color/practice_ground</item>
+        <item name="android:navigationBarColor">@color/practice_ground</item>
+        <item name="android:windowDisablePreview">false</item>
     </style>
 </resources>

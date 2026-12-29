@@ -1,0 +1,1197 @@
+/* Practice. Its pages (setup, report, history, intro) wear the app's own
+   colours and controls over the painted court; the round is a night stage in
+   both themes, with a look of its own. The modal owns the viewport above
+   setup and the in-page overlay. Only the veil moves between pages. */
+html:has(.practice[open]) {
+  overflow: hidden;
+}
+.practice {
+  --pad: clamp(12px, 2.4vw, 28px);
+  --safe-t: max(10px, env(safe-area-inset-top));
+  --safe-b: max(12px, env(safe-area-inset-bottom));
+  --safe-l: max(var(--pad), env(safe-area-inset-left));
+  --safe-r: max(var(--pad), env(safe-area-inset-right));
+  --panel-pad: clamp(16px, 2.2vw, 24px);
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  overflow: hidden;
+  /* The court is larger than the window (the shake): clipped, never scrolled. */
+  overflow: clip;
+  padding: 0;
+  border: 0;
+  background: var(--bg);
+  color: var(--ink-2);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  animation: pr-fade 220ms ease-out;
+}
+/* At once, before the fade: without its scrollbar the page behind is wider,
+   and nobody sees it move. */
+.practice::backdrop {
+  background: var(--bg);
+}
+/* Reduced motion here is `data-reduced`, the player's switch; the system
+   setting is only its default (global.css leaves the whole dialog out). The
+   pages take the app's one rule; the round and its HOME box have their own
+   still forms (play.css). */
+.practice[data-reduced],
+.practice[data-reduced]
+  :where(:not(.pr-play, .pr-play *, .pr-home, .pr-home *)),
+.practice[data-reduced]
+  :where(:not(.pr-play, .pr-play *, .pr-home, .pr-home *))::before,
+.practice[data-reduced]
+  :where(:not(.pr-play, .pr-play *, .pr-home, .pr-home *))::after {
+  animation: none !important;
+  transition-property:
+    opacity, color, background-color, border-color !important;
+  transition-duration: 120ms !important;
+  transition-timing-function: linear !important;
+  transition-delay: 0s !important;
+}
+.pr-court,
+.pr-veil,
+.pr-play,
+.pr-page,
+.pr-fx {
+  position: absolute;
+  inset: 0;
+}
+.pr-court {
+  inset: -4px;
+}
+/* The night ground shows until the court is painted. */
+.practice[data-page="play"] .pr-court {
+  background: #070d1c;
+}
+.pr-court canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* The theme's own light over the court, so it stays a backdrop. */
+.pr-veil {
+  pointer-events: none;
+  background: var(--veil);
+  transition: opacity 220ms linear;
+}
+.practice[data-page="play"] .pr-veil {
+  opacity: 0;
+}
+@keyframes pr-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* A judgement's colour, in the round and on the report. */
+.practice [data-tone] {
+  --tone: #becbe6;
+}
+.practice [data-tone="-1"] {
+  --tone: #fff;
+}
+.practice [data-tone="0"] {
+  --tone: #ffd479;
+}
+.practice [data-tone="1"] {
+  --tone: #9db9ff;
+}
+.practice [data-tone="2"] {
+  --tone: #c4b5fd;
+}
+
+/* ------------------------------------------------------------ the pages */
+.pr-page {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+/* The bar never fades: over the bright court that reads as a flash. */
+.pr-page > .pr-frame {
+  animation: pr-appear 180ms ease-out;
+}
+@keyframes pr-appear {
+  from {
+    opacity: 0.66;
+  }
+}
+/* No practice surface blurs its backdrop: the court (and under the HOME box
+   the live round) would be filtered again on every frame, worst on WebKitGTK's
+   software renderer. A denser fill keeps the text readable instead. */
+.pr-top,
+.practice :is(.guide-top, .guide-nav) {
+  background: color-mix(in srgb, var(--surf) 92%, transparent);
+}
+.pr-top {
+  flex: none;
+  border-bottom: 1px solid var(--line);
+  padding: max(8px, env(safe-area-inset-top)) var(--safe-r) 8px var(--safe-l);
+}
+.pr-top-inner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 1060px;
+  margin: 0 auto;
+}
+.pr-back {
+  gap: 5px;
+}
+.btn.pr-back {
+  padding-inline: 12px 16px;
+}
+.pr-back svg {
+  width: 14px;
+  height: 14px;
+}
+.pr-heading {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding-left: 8px;
+  color: var(--ink);
+  font-size: clamp(17px, 2.2vw, 20px);
+  line-height: 1.25;
+}
+.pr-crest {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  color: var(--accent);
+  fill: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.pr-frame {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  padding: clamp(10px, 1.8vh, 18px) var(--safe-r) var(--safe-b) var(--safe-l);
+}
+.pr-frame > * {
+  width: 100%;
+  max-width: 1060px;
+  margin-inline: auto;
+}
+/* In view from any scroll position: changes are not saved. */
+.pr-frame > .warn {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+@media (min-width: 640px) and (min-height: 540px) {
+  .pr-frame > * {
+    margin-block: auto;
+  }
+}
+.pr-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(12px, 1.6vw, 18px);
+  align-items: start;
+}
+/* Home and Report: the primary action stands outside whatever scrolls. Side
+   by side, each card scrolls on its own and the action closes its column;
+   in one column the cards scroll together above it. */
+.pr-scroll {
+  display: contents;
+}
+@media (min-width: 640px) {
+  .pr-cols.pr-docked {
+    flex: 0 1 auto;
+    height: auto;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr) auto;
+    align-items: stretch;
+  }
+  .pr-docked .pr-panel {
+    max-height: none;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .pr-docked :is(.pr-options, .pr-stats) {
+    grid-row: 1 / 3;
+  }
+  .pr-docked .pr-options {
+    grid-column: 2;
+  }
+  .pr-docked .pr-stats ~ .pr-advice,
+  .pr-docked .pr-scroll:has(.pr-advice) + .pr-go {
+    grid-column: 2;
+  }
+}
+@media (max-width: 639px) {
+  .pr-cols.pr-docked {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .pr-docked .pr-scroll {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .pr-docked .pr-panel {
+    flex: none;
+  }
+}
+.pr-panel {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px var(--panel-pad);
+}
+.pr-panel > * {
+  flex-shrink: 0;
+}
+.pr-panel :is(h2, h3) {
+  margin: 0;
+  font-size: var(--fs-row);
+  line-height: var(--lh-row);
+}
+.pr-panel > h2 {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+/* setup: what the round asks for, then the setting it runs on */
+.pr-ready > h2 {
+  padding: 0;
+  border: 0;
+  font-size: clamp(22px, 2.7vw, 30px);
+  line-height: 1.22;
+  text-wrap: balance;
+}
+.pr-ready > p {
+  margin: 0;
+  text-wrap: pretty;
+}
+.pr-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  padding: 12px 14px;
+  border-radius: var(--r-tile);
+  background: var(--surf-2);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.pr-tags strong {
+  order: -1;
+  color: var(--accent);
+  font-size: var(--fs-control);
+}
+.pr-scale {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  color: var(--ink-3);
+  font-size: 11px;
+  padding-top: 5px;
+}
+.pr-scale svg {
+  width: calc(100% - 18px);
+  height: 26px;
+  margin: 0 9px 4px;
+  stroke: var(--ink-4);
+  fill: color-mix(in srgb, var(--accent) 34%, transparent);
+}
+.pr-scale rect {
+  stroke: var(--accent);
+}
+.pr-scale :is(path, rect) {
+  vector-effect: non-scaling-stroke;
+}
+.pr-options {
+  container-type: inline-size;
+}
+.pr-options .seg {
+  margin-top: 6px;
+}
+.pr-options .row-click {
+  min-height: 0;
+  padding-block: 4px;
+}
+/* Windows wrap where four do not fit in a row, so the slab stands still. */
+.pr-windows {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  height: auto;
+  border-radius: 22px;
+  font-variant-numeric: tabular-nums;
+}
+.pr-windows button {
+  height: calc(var(--h-control) - 2 * var(--seg-inset));
+  padding: 0 4px;
+}
+.pr-windows button[aria-checked="true"] {
+  background: var(--slab);
+  box-shadow: var(--shadow-slab);
+}
+@container (min-width: 366px) {
+  .pr-windows:not(:has(:nth-child(5))) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .pr-windows button {
+    font-size: clamp(11.5px, 2.75cqi, var(--fs-control));
+  }
+}
+.pr-go {
+  display: grid;
+  gap: 10px;
+}
+.pr-start svg {
+  width: 15px;
+  height: 15px;
+  fill: currentColor;
+}
+.pr-gold {
+  color: var(--warn);
+}
+/* the best score for the chosen length */
+.pr-go .pr-gold {
+  justify-self: center;
+  padding: 5px 14px;
+  border-radius: var(--r-pill);
+  background: var(--surf);
+  font-size: var(--fs-hint);
+  font-variant-numeric: tabular-nums;
+}
+@media (min-width: 640px) {
+  .pr-go .pr-gold {
+    order: -1;
+  }
+}
+
+/* The confirm sheet: clearing the history. */
+.pr-decision {
+  color: var(--ink-2);
+  width: min(92vw, 420px);
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
+  background: var(--surf);
+  margin: auto;
+  padding: clamp(16px, 3vh, 22px);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-pop);
+  text-align: center;
+  animation: pr-fade 150ms ease-out;
+}
+.pr-decision::backdrop {
+  pointer-events: auto;
+  background: var(--scrim);
+  animation: pr-fade 150ms ease-out;
+}
+/* Start-align the rows so WebKit keeps the dialog at its content height
+   instead of stretching the rows to fill the viewport. */
+.pr-decision[open] {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+}
+.pr-decision h2 {
+  margin-bottom: 6px;
+  font-size: var(--fs-card);
+  text-wrap: balance;
+}
+.pr-decision p {
+  margin-bottom: 4px;
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* The intro is the shared guide over the same court; its pictures are cut
+   from the round. */
+.practice .guide {
+  background: none;
+  animation: none;
+}
+.practice .guide-top {
+  --quiet: var(--well);
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 14px;
+}
+@media (min-height: 540px) {
+  .practice .guide-page {
+    min-height: 100%;
+    align-content: center;
+  }
+}
+.pr-picture {
+  --d: clamp(48px, 15vw, 80px);
+  color: white;
+  min-height: clamp(148px, 33vh, 300px);
+  border-radius: var(--r-tile);
+  background: linear-gradient(160deg, #3a66ad, #213f78);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: clamp(12px, 3vw, 30px);
+  flex-wrap: wrap;
+  padding: 14px;
+}
+/* Match the overlay's corner radius (surface.css). */
+.practice .ts {
+  box-shadow: 0 4px 16px -4px #03071270;
+}
+.pr-picture .pr-shadow {
+  background: conic-gradient(transparent 60%, rgb(32 33 32 / 0.85) 60%);
+}
+.pr-picture .pr-shadow i {
+  display: none;
+}
+.practice:not([data-reduced]) .pr-picture .pr-shadow {
+  background: none;
+}
+.practice:not([data-reduced]) .pr-picture .pr-shadow i {
+  display: block;
+}
+
+/* Intro demos (Picture in Home.tsx). Step 2, one 3 s loop on the display
+   clock: a card is tapped at the centre of the player's window in call 56
+   (31.67 %), the drill's burst, glint and Perfect follow with the drill's own
+   timings. Step 3, one 5.6 s loop: a tap, the whole row rests
+   4 s (the sweep from 0.4 s to 4.4 s), then a ready pulse. */
+.pr-picture[data-demo] {
+  position: relative;
+}
+.pr-picture[data-demo="2"] {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: clamp(10px, 2vh, 16px);
+}
+.pr-demo-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px clamp(12px, 3vw, 24px);
+}
+.pr-demo-row .pr-call {
+  --c: 0.5px;
+  width: calc(225 * var(--c));
+  height: calc(142 * var(--c));
+}
+.pr-demo-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.pr-picture[data-paused] * {
+  animation-play-state: paused !important;
+}
+.pr-demo-tap {
+  position: relative;
+  display: block;
+  width: var(--d);
+  height: var(--d);
+}
+.pr-demo-tap .pr-burst {
+  left: 50%;
+}
+.pr-demo-word {
+  display: flex;
+  justify-content: center;
+}
+.pr-demo-word .pr-word {
+  position: static;
+  transform: none;
+  font-size: clamp(18px, 2.5vw, 24px);
+}
+.practice:not([data-reduced]) .pr-demo-tap .pr-gem {
+  animation: pr-d2-press 3s linear infinite;
+}
+.practice:not([data-reduced]) .pr-demo-tap .pr-burst i {
+  animation: pr-d2-ring 3s linear infinite;
+}
+.practice:not([data-reduced]) .pr-demo-tap .pr-burst i + i {
+  animation: pr-d2-ring2 3s linear infinite;
+}
+.practice:not([data-reduced]) .pr-demo-tap .pr-burst b {
+  animation: pr-d2-glint 3s linear infinite;
+}
+.practice:not([data-reduced]) .pr-demo-word .pr-word {
+  animation: pr-d2-word 3s linear infinite;
+}
+.practice[data-reduced] .pr-demo-tap .pr-burst {
+  display: none;
+}
+@keyframes pr-d2-press {
+  0%,
+  31.67%,
+  37%,
+  100% {
+    transform: scale(1);
+  }
+  33.5% {
+    transform: scale(0.9);
+  }
+}
+@keyframes pr-d2-ring {
+  0%,
+  31.66% {
+    opacity: 0;
+  }
+  31.67% {
+    opacity: 0.95;
+    transform: scale(0.9);
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
+  }
+  45.67%,
+  100% {
+    opacity: 0;
+    transform: scale(1.9);
+  }
+}
+@keyframes pr-d2-ring2 {
+  0%,
+  33.99% {
+    opacity: 0;
+  }
+  34% {
+    opacity: 0.8;
+    transform: scale(1);
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
+  }
+  50%,
+  100% {
+    opacity: 0;
+    transform: scale(2.4);
+  }
+}
+@keyframes pr-d2-glint {
+  0%,
+  31.67% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  34.67% {
+    opacity: 0.95;
+  }
+  40.33%,
+  100% {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+}
+@keyframes pr-d2-word {
+  0%,
+  31.67% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.92);
+  }
+  34.67% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+  37.33% {
+    transform: scale(1);
+  }
+  48.33% {
+    opacity: 1;
+    transform: none;
+  }
+  55%,
+  100% {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+.practice:not([data-reduced]) .pr-picture[data-demo="3"] .pr-shadow {
+  animation: pr-d3-rest 5.6s linear infinite;
+}
+.practice:not([data-reduced]) .pr-picture[data-demo="3"] .pr-shadow span {
+  animation: pr-d3-right 5.6s linear infinite;
+}
+.practice:not([data-reduced]) .pr-picture[data-demo="3"] .pr-shadow i + i span {
+  animation-name: pr-d3-left;
+}
+.practice:not([data-reduced]) .pr-picture[data-demo="3"] > .pr-gem {
+  animation: pr-d3-ready 5.6s ease-out infinite;
+}
+.practice:not([data-reduced]) .pr-picture[data-demo="3"] > .pr-gem:first-child {
+  animation-name: pr-d3-tap;
+}
+@keyframes pr-d3-rest {
+  0%,
+  7.1%,
+  82%,
+  100% {
+    opacity: 0;
+  }
+  7.15%,
+  78.6% {
+    opacity: 0.85;
+  }
+}
+@keyframes pr-d3-right {
+  0%,
+  7.14% {
+    transform: rotate(0);
+  }
+  42.86%,
+  100% {
+    transform: rotate(180deg);
+  }
+}
+@keyframes pr-d3-left {
+  0%,
+  42.86% {
+    transform: rotate(0);
+  }
+  78.57%,
+  100% {
+    transform: rotate(180deg);
+  }
+}
+@keyframes pr-d3-ready {
+  0%,
+  78.6%,
+  86%,
+  100% {
+    transform: scale(1);
+  }
+  82% {
+    transform: scale(1.07);
+  }
+}
+@keyframes pr-d3-tap {
+  0%,
+  7%,
+  78.6%,
+  86%,
+  100% {
+    transform: scale(1);
+  }
+  3% {
+    transform: scale(0.88);
+  }
+  82% {
+    transform: scale(1.07);
+  }
+}
+.pr-sample {
+  width: 65%;
+  max-width: 280px;
+  height: 114px;
+  display: flex;
+  align-items: end;
+  gap: 3%;
+  background: linear-gradient(
+    90deg,
+    transparent 26%,
+    #5b8cff33 26% 73%,
+    transparent 73%
+  );
+  position: relative;
+}
+.pr-sample i {
+  flex: 1;
+  background: #8cd8ff;
+  border-radius: 4px;
+}
+.pr-sample:after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 52%;
+  width: 2px;
+  background: #ffd980;
+}
+
+/* report and history */
+.pr-grade {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  font-size: 14px;
+}
+.pr-grade > b {
+  width: 64px;
+  height: 64px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 2px solid #e9c46a;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 30%, #3b7fe0, #1c4fae 75%);
+  box-shadow: inset 0 0 0 3px #ffffff2e;
+  color: white;
+  font-size: 32px;
+}
+.pr-grade strong.num {
+  font-size: 34px;
+  line-height: 1.1;
+  color: var(--ink);
+}
+.pr-stats-row {
+  font-variant-numeric: tabular-nums;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.pr-stats-row div {
+  background: var(--surf-2);
+  border-radius: var(--r-tile);
+  padding: 10px 6px;
+  font-size: 12px;
+  color: var(--ink-3);
+  text-align: center;
+}
+.pr-stats-row b {
+  display: block;
+  font-size: clamp(15px, 2vw, 20px);
+  color: var(--ink);
+  margin-bottom: 1px;
+}
+.pr-stats-row div:last-child b {
+  color: var(--accent);
+}
+.pr-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  font-size: var(--fs-hint);
+}
+.pr-counts span::before {
+  content: "";
+  display: inline-block;
+  margin-right: 5px;
+  border-radius: 50%;
+  width: 7px;
+  height: 7px;
+  background: var(--tone, var(--ink-4));
+}
+.pr-counts [data-tone] {
+  --tone: initial;
+}
+.pr-counts [data-tone="0"] {
+  --tone: #b7791f;
+}
+.pr-counts [data-tone="1"] {
+  --tone: var(--accent);
+}
+.pr-counts [data-tone="2"] {
+  --tone: #8a6fe0;
+}
+.pr-axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--foe);
+}
+.pr-axis span {
+  color: var(--accent);
+}
+/* Each label hangs from its own place on the plot's linear scale. */
+.pr-ticks {
+  position: relative;
+  height: 22px;
+  font-size: 11.5px;
+  line-height: 16px;
+  color: var(--ink-3);
+}
+.pr-ticks span {
+  position: absolute;
+  top: 6px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.pr-ticks span::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  height: 6px;
+  border-left: 1px solid var(--ink-4);
+}
+.pr-hist {
+  display: grid;
+  grid-template-columns: repeat(52, 1fr);
+  align-items: end;
+  position: relative;
+  height: clamp(68px, 13vh, 108px);
+  margin: 6px 0 0;
+  border-bottom: 1px solid var(--line-2);
+  background: repeating-linear-gradient(
+    to top,
+    var(--line) 0 1px,
+    transparent 1px 25%
+  );
+}
+.pr-hist::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  border-left: 1px dashed var(--ink-4);
+  pointer-events: none;
+}
+.pr-hist div {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  height: 100%;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  border-radius: 6px;
+}
+.pr-hist i {
+  background: var(--accent);
+  border-radius: 2px 2px 0 0;
+  margin-right: 1px;
+}
+.pr-hist b {
+  position: absolute;
+  height: 100%;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--foe);
+}
+/* The two edge bins hold the far-off taps (offset below -250 or from
+   +250 ms, clamped there): hatched, like their count's dot, so the picture
+   shows they are outside the timed range. */
+.pr-hist i[data-edge],
+.pr-counts [data-tone="6"]::before {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--accent) 0 2px,
+    transparent 2px 4px
+  );
+}
+.pr-suggestion {
+  background: var(--surf-2);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--r-tile);
+}
+.pr-suggestion > div:first-child {
+  min-width: 0;
+  flex: 1;
+}
+.pr-suggestion .hint {
+  margin: 4px 0 0;
+}
+.pr-act {
+  flex: none;
+  max-width: 40%;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+.pr-act .btn {
+  height: var(--h-control);
+  padding: 0 16px;
+  font-size: var(--fs-control);
+  /* Apply and Undo are one button: its ground and its words change at once,
+     as halfway between the two colours nothing can be read. */
+  transition-property: transform;
+}
+/* a state, not a control */
+.pr-applied {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--ok);
+  font-size: var(--fs-hint);
+  font-weight: 700;
+}
+.pr-applied svg,
+.pr-change svg {
+  flex: none;
+}
+.pr-change {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 0;
+  color: var(--ink-3);
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.pr-change svg {
+  color: var(--accent);
+}
+.pr-change b {
+  color: var(--ink);
+}
+.pr-history table {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--fs-hint);
+  line-height: 1.4;
+  text-align: right;
+  width: 100%;
+  color: var(--ink);
+}
+.pr-history :is(th, td) {
+  padding: 9px 4px;
+}
+.pr-history td:not(:first-child) {
+  white-space: nowrap;
+}
+.pr-history tr + tr td {
+  border-top: 1px solid var(--line);
+}
+.pr-history th {
+  border-bottom: 1px solid var(--line-2);
+  color: var(--ink-3);
+  vertical-align: bottom;
+  font-size: 12px;
+  font-weight: 700;
+}
+/* the title's line and the head's are one */
+.pr-history h2 {
+  padding: 0;
+  border: 0;
+}
+.pr-history :is(th, td):first-child {
+  text-align: left;
+}
+.pr-history .pr-panel:first-child td:nth-child(2) {
+  color: var(--warn);
+  font-weight: 700;
+}
+.pr-history .btn {
+  align-self: flex-start;
+}
+.pr-history-stack {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(12px, 1.6vw, 18px);
+}
+.pr-data {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+.pr-data-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pr-data textarea {
+  width: 100%;
+  min-height: 76px;
+  padding: 8px 12px;
+  color: var(--ink);
+  font:
+    12px/1.45 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Consolas,
+    monospace;
+  resize: vertical;
+}
+.pr-data [role="status"] {
+  margin: 0;
+  color: var(--accent);
+  font-size: var(--fs-hint);
+}
+@media (min-width: 840px) {
+  .pr-history {
+    grid-template-columns: 0.86fr 1.14fr;
+  }
+}
+@media (max-width: 735px) {
+  .pr-panel {
+    padding: 14px;
+    gap: 12px;
+  }
+  .pr-top .btn {
+    padding-inline: 12px;
+  }
+  .pr-suggestion {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .pr-act {
+    max-width: none;
+    flex-direction: row;
+    align-items: center;
+    gap: 14px;
+  }
+  .pr-act button {
+    flex: 1;
+  }
+  .pr-history {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 639px) {
+  .pr-cols {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 420px) {
+  .pr-history :is(th, td) {
+    font-size: 12px;
+    padding: 6px 1px;
+  }
+  .pr-history td:first-child {
+    max-width: 70px;
+  }
+  .pr-picture {
+    gap: 12px;
+  }
+  .pr-picture .ts {
+    font-size: 26px;
+  }
+  .pr-picture[data-demo="2"] {
+    padding-inline: 6px;
+  }
+}
+/* A small phone on its side: CALL, the timer and the card in one look. The
+   distances give way first, then the card. */
+@media (max-height: 400px) {
+  .pr-picture[data-demo="2"] {
+    --d: 56px;
+    gap: 6px;
+    padding-block: 8px;
+  }
+  .pr-demo-stage {
+    gap: 2px;
+  }
+  /* A lesson scrolls to its picture's own end: no room under it, and the
+     card's burst, drawn past it, adds none. */
+  .practice .guide-page {
+    padding-bottom: 0;
+    overflow-y: clip;
+  }
+}
+@media (max-height: 500px) and (min-width: 640px) {
+  .pr-top {
+    padding-block: max(4px, env(safe-area-inset-top)) 4px;
+  }
+  .pr-top .btn {
+    height: 40px;
+  }
+  .pr-frame {
+    padding-block: 10px max(10px, env(safe-area-inset-bottom));
+  }
+  .pr-cols {
+    flex: 1;
+    min-height: 0;
+    height: 100%;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .pr-panel {
+    max-height: 100%;
+    gap: 10px;
+    padding: 13px 14px;
+    overflow: auto;
+  }
+  .pr-ready > h2 {
+    font-size: 19px;
+  }
+  .pr-options > div:first-of-type {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+  }
+  .pr-options > div:first-of-type .seg {
+    flex: 1;
+    margin: 0;
+  }
+  .pr-options > h2 {
+    padding-bottom: 6px;
+  }
+  .pr-tags {
+    padding: 8px 12px;
+  }
+  .pr-scale {
+    padding: 0;
+  }
+  .pr-scale svg {
+    height: 18px;
+    margin-bottom: 1px;
+  }
+  .pr-go {
+    gap: 4px;
+  }
+  .pr-go .pr-gold {
+    padding-block: 1px;
+  }
+  .pr-history {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pr-history :is(th, td) {
+    padding-block: 4px;
+  }
+  .pr-grade > b {
+    width: 48px;
+    height: 48px;
+    font-size: 23px;
+  }
+  .pr-grade strong.num {
+    font-size: 25px;
+  }
+  .pr-stats-row div {
+    padding-block: 6px;
+  }
+  .pr-hist {
+    height: 56px;
+    margin: 4px 0 0;
+  }
+  .pr-decision {
+    padding: 14px 18px;
+  }
+  .pr-decision[open] {
+    gap: 8px;
+  }
+}
+@media (min-width: 840px) and (max-height: 500px) {
+  .practice[data-page="home"] .pr-cols {
+    grid-template-columns: minmax(0, 0.93fr) minmax(0, 1.07fr);
+  }
+}
+/* Leave each table a full line for the reading and its unit. */
+@media (min-width: 640px) and (max-width: 799px) and (max-height: 500px) {
+  .pr-history {
+    flex: none;
+    height: auto;
+    grid-template-rows: auto;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pr-history .pr-panel {
+    max-height: none;
+    overflow: visible;
+  }
+}

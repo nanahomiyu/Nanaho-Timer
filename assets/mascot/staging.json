@@ -1,0 +1,441 @@
+{
+ "format": "nanaho-staging/2",
+ "arrival": {
+  "motion": "idle",
+  "face": "calm",
+  "cheek": false,
+  "mouth": "talk",
+  "fadeIn": true,
+  "pauseMs": 500
+ },
+ "idle": {
+  "ponder": 162,
+  "stance1": 159,
+  "cheer": 152,
+  "ready": 134,
+  "stance2": 108,
+  "stance3": 108,
+  "demure": 81,
+  "startle": 64,
+  "nod": 42,
+  "shake": 18
+ },
+ "lines": {
+  "mascot_intro_advanced": {
+   "motion": "nod",
+   "face": "beam",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "mascot_intro_battle_time": {
+   "motion": "stance1",
+   "face": "calm",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "mascot_intro_calibration": {
+   "motion": "ponder",
+   "face": "calm",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "mascot_intro_fps": {
+   "motion": "nod",
+   "face": "calm",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "mascot_intro_look": {
+   "motion": "stance3",
+   "face": "beam",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "mascot_intro_region": {
+   "motion": "stance1",
+   "face": "calm",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "mascot_intro_resync": {
+   "motion": "ready",
+   "face": "firm",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "mascot_intro_rhythm": {
+   "motion": "stance1",
+   "face": "calm",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "mascot_intro_show_ms": {
+   "motion": "nod",
+   "face": "beam",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "mascot_intro_size": {
+   "motion": "stance2",
+   "face": "calm",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "wizard_battle_line": {
+   "motion": "stance1",
+   "face": "calm",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "wizard_done_line": {
+   "motion": "cheer",
+   "face": "beam",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "wizard_done_line_native": {
+   "motion": "cheer",
+   "face": "beam",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "wizard_done_line_upgrade": {
+   "motion": "nod",
+   "face": "beam",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "wizard_look_line": {
+   "motion": "stance3",
+   "face": "beam",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "wizard_new_line": {
+   "motion": "cheer",
+   "face": "beam",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "wizard_offsets_line": {
+   "motion": "ponder",
+   "face": "earnest",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "wizard_rhythm_line": {
+   "motion": "stance1",
+   "face": "calm",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "wizard_surface_line": {
+   "motion": "stance2",
+   "face": "calm",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "wizard_surface_line_native": {
+   "motion": "stance2",
+   "face": "calm",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "wizard_surface_line_web": {
+   "motion": "stance2",
+   "face": "calm",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "wizard_sync_line": {
+   "motion": "ponder",
+   "face": "earnest",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "wizard_welcome_line": {
+   "motion": "stance1",
+   "face": "calm",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500,
+   "cue": "please"
+  }
+ },
+ "clips": {
+  "v01": {
+   "motion": "stance1",
+   "face": "firm",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "v02": {
+   "motion": "stance1",
+   "face": "firm",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "v03": {
+   "motion": "stance3",
+   "face": "wry",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "v04": {
+   "motion": "ready",
+   "face": "beam",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "v05": {
+   "motion": "ready",
+   "face": "beam",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "v06": {
+   "motion": "stance1",
+   "face": "firm",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "v07": {
+   "motion": "cheer",
+   "face": "beam",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "v08": {
+   "motion": "ponder",
+   "face": "cross",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "v09": {
+   "motion": "ready",
+   "face": "firm",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "v10": {
+   "motion": "stance2",
+   "face": "beam",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "v11": {
+   "motion": "ready",
+   "face": "firm",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "v12": {
+   "motion": "stance3",
+   "face": "beam",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "v13": {
+   "motion": "ponder",
+   "face": "startled",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "v14": {
+   "motion": "cheer",
+   "face": "calm",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "v15": {
+   "motion": "stance3",
+   "face": "wry",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "v16": {
+   "motion": "demure",
+   "face": "calm",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "v17": {
+   "motion": "demure",
+   "face": "dreamy",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "v18": {
+   "motion": "stance3",
+   "face": "wry",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "v19": {
+   "motion": "ponder",
+   "face": "calm",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "v20": {
+   "motion": "ponder",
+   "face": "wry",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "v21": {
+   "motion": "startle",
+   "face": "unsure",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "v22": {
+   "motion": "cheer",
+   "face": "beam",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "v23": {
+   "motion": "ready",
+   "face": "firm",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "v24": {
+   "motion": "stance3",
+   "face": "calm",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "v25": {
+   "motion": "ponder",
+   "face": "startled",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "v26": {
+   "motion": "cheer",
+   "face": "calm",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "v27": {
+   "motion": "ponder",
+   "face": "wry",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "v28": {
+   "motion": "stance1",
+   "face": "calm",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "v29": {
+   "motion": "ponder",
+   "face": "calm",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "v30": {
+   "motion": "ready",
+   "face": "firm",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "v31": {
+   "motion": "stance1",
+   "face": "firm",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "v32": {
+   "motion": "stance1",
+   "face": "firm",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "v33": {
+   "motion": "stance1",
+   "face": "firm",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "v34": {
+   "motion": "ready",
+   "face": "firm",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "v40": {
+   "motion": "stance1",
+   "face": "firm",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  },
+  "v41": {
+   "motion": "ready",
+   "face": "firm",
+   "cheek": false,
+   "mouth": "talk",
+   "pauseMs": 500
+  }
+ }
+}

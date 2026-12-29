@@ -1,0 +1,13 @@
+[[set]]
+identifier = "common-commands"
+description = "What every window may call."
+permissions = [
+  "allow-ping",
+  "allow-get-clock-utc-ms",
+  "allow-get-clock-sample",
+  "allow-get-clock-model",
+  "allow-get-bootstrap",
+  "allow-get-boundaries",
+  "allow-window-ready",
+  "allow-set-window-visible",
+]

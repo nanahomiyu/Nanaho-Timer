@@ -1,0 +1,18 @@
+[package]
+name = "nanaho_wasm_sync"
+description = "wasm-bindgen binding of nanaho_core::sync for the browser app's HTTPS time sync"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+nanaho_core.workspace = true
+wasm-bindgen = { version = "=0.2.130", default-features = false, features = ["std"] }
+
+[lints]
+workspace = true

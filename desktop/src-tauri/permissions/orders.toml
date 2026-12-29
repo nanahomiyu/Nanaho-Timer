@@ -1,0 +1,10 @@
+[[set]]
+identifier = "orders-commands"
+description = "The order tracker: clock stamps, preferences and order links."
+permissions = [
+  "allow-orders-context",
+  "allow-order-stamp",
+  "allow-save-order-prefs",
+  "allow-keep-order-match",
+  "allow-open-external",
+]

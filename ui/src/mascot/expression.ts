@@ -1,0 +1,15 @@
+export {
+  FACES,
+  GESTURES,
+  blinkFace,
+  isFace,
+  isGesture,
+  isMotion,
+  type BrowKey,
+  type FaceEyes,
+  type FaceName,
+  type FaceSpec,
+  type GestureName,
+  type MotionName,
+  type MouthShape,
+} from "@nanaho/shared/mascot";

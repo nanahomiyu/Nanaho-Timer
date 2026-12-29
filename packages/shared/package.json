@@ -1,0 +1,33 @@
+{
+  "name": "@nanaho/shared",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": ["**/*.css"],
+  "exports": {
+    "./contracts": "./src/contracts/index.ts",
+    "./timer": "./src/timer/index.ts",
+    "./surface": "./src/surface/index.tsx",
+    "./surface/*.css": "./src/surface/*.css",
+    "./practice": "./src/practice/index.ts",
+    "./orders": "./src/orders/index.ts",
+    "./i18n": "./src/i18n/index.ts",
+    "./locales/*.json": "./locales/*.json",
+    "./mascot": "./src/mascot/index.ts",
+    "./mascot/spine": "./src/mascot/spine/index.ts",
+    "./design": "./src/design/index.ts",
+    "./design/*.css": "./src/design/*.css"
+  },
+  "peerDependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.1",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "binaryen": "134.0.0",
+    "typescript": "5.9.3",
+    "vite": "8.3.7"
+  }
+}

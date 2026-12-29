@@ -1,0 +1,23 @@
+{
+  "name": "nanaho-timer",
+  "version": "2.0.0",
+  "private": true,
+  "packageManager": "npm@11.19.0",
+  "engines": {
+    "node": "24.x",
+    "npm": "11.x"
+  },
+  "workspaces": ["packages/shared", "ui"],
+  "scripts": {
+    "prepare:app": "node packages/shared/scripts/build-core.mjs app && node packages/shared/scripts/stage-assets.mjs",
+    "build:desktop": "npm run prepare:app && npm run build -w ui",
+    "tauri": "cd desktop && tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.1"
+  },
+  "allowScripts": {
+    "esbuild": false,
+    "fsevents": false
+  }
+}

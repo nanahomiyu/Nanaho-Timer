@@ -1,0 +1,389 @@
+/* The guide page (Guide.tsx): a lazy chunk's CSS, so the setup screen pays
+   nothing for it until a guide opens.
+
+   One composition at every size: the title, then her WHOLE figure with her
+   bubble beside her head (her name in it, no tail), then the page body.
+   - "side" (there is room for a 460 px page column beside her: windows,
+     tablets, landscape phones): the bubble and the body share the column to
+     her right, so the body starts right under the bubble.
+   - "stack" (portrait phones, narrow windows): the bubble stands beside her,
+     the body follows below her feet at full width.
+   The whole page scrolls as one (.guide-grid), her figure with it, so her
+   bubble never leaves her. The figure's box keeps the same aspect
+   ratio as the setup corner so the canvas fits without cropping.
+   - without her figure: the same pages in one centred column, the bubble
+     alone, no name.
+
+   Neutral step dots keep the action colour for buttons. Each page
+   fades and rises once. Her figure stays in place to avoid a flash. */
+
+.guide {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  color: var(--ink);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(120% 70% at 0% 0%, var(--bg-sky) 0%, transparent 60%),
+    radial-gradient(90% 60% at 100% 100%, var(--bg-blush) 0%, transparent 65%);
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0
+    env(safe-area-inset-left, 0px);
+  --guide-pad: 24px;
+  /* the band behind a pinned preview (setup.css) */
+  --pin-band: var(--bg);
+  outline: none;
+  --guide-col: 600px;
+  --guide-gap: 18px;
+  --fig-w: calc(var(--fig-h, 340px) * 0.3763);
+  /* the width the bars line up with: the page column, plus her in "side" */
+  --guide-max: var(--guide-col);
+  animation: guide-fade var(--t-state) var(--ease-out);
+}
+/* The setup guide covers its window, but not the notice that settings are not
+   saved. (The one in Practice lies in a layer above it.) */
+.guide[role="dialog"] {
+  top: var(--top-edge, 0px);
+  padding-top: max(0px, env(safe-area-inset-top, 0px) - var(--top-edge, 0px));
+}
+
+/* ------------------------------------------------------------ top bar */
+.guide-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px max(var(--guide-pad), (100% - var(--guide-max)) / 2) 10px;
+}
+.guide-dial {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  color: var(--ink-3);
+  font-size: var(--fs-hint);
+  white-space: nowrap;
+}
+.guide-dots {
+  display: flex;
+  gap: 5px;
+}
+.guide-dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: var(--line-2);
+  transition:
+    width var(--t-state) var(--ease-out),
+    background-color var(--t-state) linear;
+}
+.guide-dots i[data-done] {
+  background: var(--ink-4);
+}
+.guide-dots i[data-on] {
+  width: 18px;
+  background: var(--ink-2);
+}
+.guide-chrome {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  /* the Skip pill's height even on the last page (no Skip), so the page
+     never jumps up on the final step */
+  min-height: var(--h-control);
+}
+.guide-skip {
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------ body */
+.guide[data-layout="side"] {
+  --guide-max: calc(var(--fig-w) + var(--guide-gap) + var(--guide-col));
+}
+.guide-grid {
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overflow-anchor: none;
+  scroll-behavior: auto;
+  overscroll-behavior: contain;
+  overscroll-behavior-x: none;
+}
+.guide-page {
+  display: grid;
+  grid-template-columns: minmax(0, var(--guide-col));
+  grid-template-areas: "title" "say" "body";
+  align-content: start;
+  justify-content: center;
+  padding: 4px var(--guide-pad) 28px;
+}
+.guide[data-figure] .guide-page {
+  column-gap: var(--guide-gap);
+}
+.guide[data-layout="side"] .guide-page {
+  grid-template-columns: var(--fig-w) minmax(0, var(--guide-col));
+  grid-template-rows: auto auto 1fr;
+  grid-template-areas: "title title" "fig say" "fig body";
+}
+.guide[data-layout="stack"] .guide-page {
+  grid-template-columns: var(--fig-w) minmax(0, 1fr);
+  grid-template-areas: "title title" "fig say" "body body";
+}
+.guide-title {
+  grid-area: title;
+}
+.guide-say {
+  grid-area: say;
+}
+.guide-body {
+  grid-area: body;
+}
+/* Her box: her whole figure, never cropped; the stage (MascotStage, guide
+   mode) fills it. Beside the bubble, its top at the bubble's top. */
+.guide-figure {
+  grid-area: fig;
+  align-self: start;
+  position: relative;
+  width: var(--fig-w);
+  height: var(--fig-h);
+}
+.guide-figure[hidden] {
+  display: none;
+}
+.guide-figure .mascot-guide {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.guide-title {
+  width: 100%;
+}
+.guide-title {
+  margin: 4px 0 14px;
+  min-width: 0;
+  font-size: 22px;
+  line-height: 1.35;
+  font-weight: 700;
+  letter-spacing: var(--tr-title);
+  outline: none;
+  max-width: var(--guide-col);
+}
+
+/* her speech bubble: the setup screen's ink bubble, bigger and in the flow */
+.guide-say {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  min-width: 0;
+}
+/* beside her: the bubble starts at her hair line */
+.guide[data-figure] .guide-say {
+  align-self: start;
+  margin-top: calc(var(--fig-h) * 0.02);
+}
+.guide-bubble {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  padding: 13px 18px 14px;
+  border-radius: var(--r-tile);
+  background: var(--ink);
+  color: var(--surf);
+  box-shadow: var(--shadow-pop);
+  letter-spacing: var(--tr-cjk);
+}
+/* her name above the words */
+.guide-bubble-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 22px;
+  margin: -2px 0 2px;
+}
+.guide-speaker {
+  display: block;
+  font-size: var(--fs-chip);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  opacity: 0.72;
+}
+.guide-line {
+  position: relative;
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.7;
+  text-wrap: balance;
+  line-break: strict;
+}
+/* Balanced lines around a span that must not break can end Chromium's
+   process in a narrow column: such a line wraps plainly. */
+.guide-line:has(.phr-unit) {
+  text-wrap: wrap;
+}
+.guide-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 18px;
+  min-width: 0;
+}
+.guide[data-layout="stack"] .guide-body {
+  margin-top: 16px;
+}
+.guide-title,
+.guide-say,
+.guide-body {
+  /* backwards, not both: a kept end transform would make the page the
+     containing block of the pinned preview (position: fixed) */
+  animation: guide-rise var(--t-state) var(--ease-out) backwards;
+}
+.guide-say {
+  animation-delay: 40ms;
+}
+.guide-body {
+  animation-delay: 80ms;
+}
+.guide-body:has(.stage-slot) {
+  /* A transform would anchor a newly pinned strip to the moving page. */
+  animation-name: guide-fade;
+}
+
+/* ------------------------------------------------------------ nav */
+.guide-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px max(var(--guide-pad), (100% - var(--guide-max)) / 2)
+    calc(12px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--line);
+  background: color-mix(in oklab, var(--surf) 72%, transparent);
+}
+.guide-nav .btn {
+  height: var(--h-main);
+  min-width: 112px;
+  padding: 0 24px;
+  font-size: var(--fs-main);
+  letter-spacing: 0.03em;
+}
+.guide-nav .guide-next:not(:last-child) {
+  margin-inline-start: auto;
+}
+.guide-nav .btn {
+  gap: 10px;
+}
+.guide-ico {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+/* Japanese and Chinese break only between phrases (Phrased, lib/phrases.ts):
+   <wbr> marks them, keep-all stops breaks between characters, a phrase wider
+   than the line still breaks. Chromium adds its own Japanese phrases. */
+.phr {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+/* Spaces inside a quantity and the note ending a line stay attached,
+   including when the typed reveal cuts through the phrase. */
+.phr-unit {
+  white-space: nowrap;
+}
+@supports (word-break: auto-phrase) {
+  .phr:lang(ja):not(.guide-line *, .guide-title *) {
+    word-break: auto-phrase;
+  }
+}
+
+@keyframes guide-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes guide-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* ------------------------------------------------------------ phones */
+@media (max-width: 639.98px) {
+  .guide {
+    --guide-pad: 16px;
+    --guide-gap: 10px;
+  }
+  .guide-top {
+    padding-top: 10px;
+    padding-bottom: 6px;
+  }
+  .guide-dots {
+    display: none;
+  }
+  .guide-page {
+    padding-top: 2px;
+    padding-bottom: 24px;
+  }
+  .guide-title {
+    font-size: 20px;
+    margin-bottom: 12px;
+  }
+  .guide-bubble {
+    padding: 11px 14px 12px;
+  }
+  .guide-line {
+    font-size: 14.5px;
+    line-height: 1.65;
+  }
+  .guide-line:lang(zh) {
+    /* Fit a thirteen-character clause beside her on a 390px phone. */
+    letter-spacing: 0.015em;
+  }
+  .guide-nav .btn {
+    min-width: 0;
+    flex: 1;
+  }
+  .guide-nav > span {
+    display: none;
+  }
+  .guide-nav .guide-main {
+    flex: 2 1 auto;
+    padding-inline: 14px;
+  }
+}
+/* a narrow phone: the main action has its own row, above the other two */
+@media (max-width: 479.98px) {
+  .guide-nav[data-main] {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .guide-nav .guide-main {
+    order: -1;
+    flex: 1 0 100%;
+  }
+}
+
+/* short landscape (phones on their side): a slimmer column, tighter bars */
+@media (min-width: 640px) and (max-height: 500px) {
+  .guide-top {
+    padding-top: 8px;
+    padding-bottom: 4px;
+  }
+  .guide-nav {
+    padding-top: 8px;
+    padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+  }
+  .guide-nav .btn {
+    height: 40px;
+  }
+  .guide-title {
+    font-size: 19px;
+    margin-bottom: 10px;
+  }
+}

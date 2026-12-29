@@ -1,0 +1,4 @@
+module NanahoCoreC {
+    header "nanaho_core.h"
+    export *
+}

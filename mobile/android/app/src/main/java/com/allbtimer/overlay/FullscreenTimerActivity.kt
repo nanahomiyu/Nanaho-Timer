@@ -5,11 +5,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ActivityInfo
+import android.os.Build
 import android.os.Bundle
-import android.text.TextPaint
-import android.util.Log
-import android.util.TypedValue
+import android.view.KeyEvent
+import android.view.WindowManager
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -18,15 +19,14 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.allbtimer.overlay.databinding.ActivityFullscreenTimerBinding
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import java.time.ZoneId
-import kotlin.math.abs
 import kotlin.math.min
 
 /** Fraction of the screen height the fitted timer may occupy. Width is the
  * binding constraint on every 16:9-ish landscape screen; the cap only kicks
- * in on unusually wide/short windows (freeform resize, ultra-wide emulator)
+ * in on unusually wide or short windows, as in freeform mode,
  * where a pure width fit would push the digits past the screen edges. */
 internal const val FULLSCREEN_HEIGHT_CAP_FRACTION = 0.5f
 
@@ -34,7 +34,7 @@ internal const val FULLSCREEN_HEIGHT_CAP_FRACTION = 0.5f
  * Largest text size (px) whose rendered line fits ``availableWidthPx``,
  * capped at [FULLSCREEN_HEIGHT_CAP_FRACTION] of ``availableHeightPx``.
  *
- * Pure scaling math, extracted file-level for JVM tests: the timer face is
+ * The scaling calculation needs only one sample. The timer face is
  * tabular-digit with em-based letter spacing, so line width is linear in
  * text size and one reference measurement determines the whole family.
  * Returns 0 for degenerate inputs (caller keeps the current size).
@@ -52,13 +52,8 @@ internal fun fitTimerTextSizePx(
 }
 
 class FullscreenTimerActivity : AppCompatActivity() {
-    companion object {
-        const val EXTRA_BATTLE_TIME = "battleTime"
-        const val EXTRA_TIME_ZONE = "timeZone"
-        const val EXTRA_OFFSETS_MS = "offsetsMs"
-    }
-
     private lateinit var binding: ActivityFullscreenTimerBinding
+    private lateinit var face: FullscreenFace
     // Updated when ACTION_TIMEZONE_CHANGED fires so a mid-session
     // zone switch reinterprets battle wall-clock against the new zone.
     private var timeline: SessionTimeline = SessionTimeline(
@@ -68,24 +63,23 @@ class FullscreenTimerActivity : AppCompatActivity() {
     private var battleTime: String = SessionTimeline.defaultBattleTime()
     /** Sanitised advanced-mode offsets — empty list means "advanced off". */
     private var offsetsMs: List<Long> = emptyList()
+
+    /** Current timer readout. */
+    internal val battleTimeForTest: String get() = battleTime
+    internal val offsetsForTest: List<Long> get() = offsetsMs
+    internal val zoneForTest: ZoneId get() = timeline.zoneId
     // "Show ms" toggle, read from the persisted pref at launch. The
     // fullscreen text is centred by the layout, so a shorter MM:SS line
     // stays centred automatically.
     private var showMs: Boolean = true
 
-    // Suppress redundant `TextView.setText` on the 100 Hz clock stream -
-    // setText re-measures/invalidates even for an identical string. One
-    // gate per TextView, mirroring `OverlayService`'s inline lastText
-    // guards: the main readout's gate mainly spares work in the static
-    // DONE phase, while the once-per-second "SS" offset readouts skip
-    // ~9 of every 10 redundant sets.
-    private val timerTextGate = TextChangeGate()
-    private val offsetLeftGate = TextChangeGate()
-    private val offsetRightGate = TextChangeGate()
-
-    // Horizontal display-cutout inset (left + right, px), tracked so the
-    // fitted digits never run under a camera notch in landscape.
-    private var cutoutHorizontalPx = 0
+    // Only real changes reach the views (`setText` re-measures and
+    // invalidates even for an identical value): the main readout through the
+    // timeline's own change check, the offsets through identity compares.
+    // Up to six readouts. Each "SS" text comes from the static
+    // "00".."99" table, so an identity compare is a real-change check with
+    // no allocation per frame.
+    private val lastOffsetTexts = arrayOfNulls<String>(OverlayHudView.MAX_READOUTS)
 
     private val timezoneChangedReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -99,8 +93,19 @@ class FullscreenTimerActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Only one live timer surface at a time: stop any running floating
+        // overlay so it never draws on top of the full-screen digits.
+        stopService(Intent(this, OverlayService::class.java))
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            // The ground fills the screen beside a notch too (Android 9-14 letterbox a
+            // landscape window by default); `face.setCutout` keeps the digits clear of it.
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
 
         binding = ActivityFullscreenTimerBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -113,49 +118,56 @@ class FullscreenTimerActivity : AppCompatActivity() {
                 WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             hide(WindowInsetsCompat.Type.systemBars())
         }
-        // Apply the bundled Inter typeface when available, else keep the
-        // XML fallback (platform bold monospace). Either way tabular digits
-        // keep the readout fixed-width.
-        binding.fullscreenTimerText.typeface = TimerTypefaces.timerTypeface(this)
-
-        battleTime = intent.getStringExtra(EXTRA_BATTLE_TIME) ?: SessionTimeline.defaultBattleTime()
-        // Mirrors ``OverlayService.onStartCommand``: ``ZoneId.of`` throws
-        // ``DateTimeException`` on a malformed identifier; fall back to
-        // ``systemDefault()`` so a stale or hostile launcher Intent does
-        // not crash the activity.
-        val rawZoneExtra = intent.getStringExtra(EXTRA_TIME_ZONE)
-        val zoneId = rawZoneExtra?.let { raw ->
-            runCatching { ZoneId.of(raw) }.getOrElse { e ->
-                Log.w("FullscreenTimer", "Bad EXTRA_TIME_ZONE \"$raw\"; using system default", e)
-                ZoneId.systemDefault()
-            }
-        } ?: ZoneId.systemDefault()
-        timeline = SessionTimeline(battleTime = battleTime, zoneId = zoneId)
-        offsetsMs = SessionTimeline.sanitizeOffsets(
-            (intent.getLongArrayExtra(EXTRA_OFFSETS_MS) ?: LongArray(0)).toList().map { it as Long? },
+        // The face applies the bundled Inter typeface when available, else
+        // keeps the XML fallback (platform bold monospace), then the stored
+        // fullscreen look (the built-in look matches 1.2.x).
+        face = FullscreenFace(binding)
+        val store = ConfigStore(this)
+        face.applyLook(
+            LiveLook.resolve(
+                store.fullscreenLook,
+                Customization.SURFACE_FULLSCREEN,
+                Customization.FULLSCREEN_HOST_LOOK,
+                ContextCompat.getColor(this, R.color.fullscreen_offset_text),
+            ),
         )
-        showMs = ConfigStore(this).showMs
-        applyOffsetVisibility()
+
+        // The saved config and the system zone, as the overlay reads them: a
+        // recreated activity (process death, restore) never brings back the
+        // zone or battle time of its original launch.
+        val config = store.load()
+        battleTime = config.battleTime
+        timeline = SessionTimeline(battleTime = battleTime, zoneId = ZoneId.systemDefault())
+        offsetsMs = config.effectiveOffsets()
+        showMs = store.showMs
+        face.setRhythm(store.rhythm)
+        face.configureOffsets(
+            offsetsMs.size,
+            sides = store.offsetLayout == Customization.OFFSET_LAYOUT_SIDES,
+            tagTexts = if (NanahoCore.offsetTagsVisible(store.offsetTags.toLong(), offsetsMs.size.toLong(), Customization.SURFACE_FULLSCREEN)) {
+                offsetsMs.map(LiveLook::offsetTag)
+            } else {
+                null
+            },
+        )
 
         // Scale-to-fit: the digits fill the screen width (like the iOS
         // fullscreen surface) instead of sitting at a fixed sp size that
-        // looks tiny on tablets/emulators. Refit on real size changes only
+        // looks tiny on tablets. Refit on real size changes only
         // (rotation, freeform resize, cutout inset delivery) plus digit-
         // count changes in the tick loop - never per frame.
         binding.root.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, oldR, oldB ->
-            if ((r - l) != (oldR - ol) || (b - t) != (oldB - ot)) refitTimerText()
+            if ((r - l) != (oldR - ol) || (b - t) != (oldB - ot)) face.refit()
         }
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
             val cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
-            val horizontal = cutout.left + cutout.right
-            if (horizontal != cutoutHorizontalPx) {
-                cutoutHorizontalPx = horizontal
-                refitTimerText()
-            }
+            face.setCutout(cutout.left, cutout.top, cutout.right, cutout.bottom)
             insets
         }
 
-        SharedRemoteClock.ensureStarted()
+        // After process death Android can restore this Activity first: seed
+        // the saved frame rate, calibration and warm start like setup does.
+        ClockSeed.seed(this)
         registerReceiver(
             timezoneChangedReceiver,
             IntentFilter(Intent.ACTION_TIMEZONE_CHANGED),
@@ -163,42 +175,8 @@ class FullscreenTimerActivity : AppCompatActivity() {
         startTimerLoop()
     }
 
-    /**
-     * Fit the main readout to the current window. Measures the CURRENT text
-     * at a reference size with a copy of the view's own paint (typeface,
-     * tnum, em letter-spacing all carry over) and scales linearly - see
-     * [fitTimerTextSizePx]. The 24dp side padding mirrors the iOS surface's
-     * horizontal breathing room; display-cutout insets are subtracted on
-     * top so a landscape notch never covers a digit.
-     */
-    private fun refitTimerText() {
-        val text = binding.fullscreenTimerText.text?.toString().orEmpty()
-        if (text.isEmpty()) return
-        val density = resources.displayMetrics.density
-        val available = binding.root.width - cutoutHorizontalPx - 2f * (24f * density)
-        val refSizePx = 100f
-        val paint = TextPaint(binding.fullscreenTimerText.paint)
-        paint.textSize = refSizePx
-        val target = fitTimerTextSizePx(
-            measuredWidthAtRefSize = paint.measureText(text),
-            refSizePx = refSizePx,
-            availableWidthPx = available,
-            availableHeightPx = binding.root.height.toFloat(),
-        )
-        // Sub-pixel jitter guard: setTextSize re-measures the whole view.
-        if (target > 0f && abs(target - binding.fullscreenTimerText.textSize) >= 0.5f) {
-            binding.fullscreenTimerText.setTextSize(TypedValue.COMPLEX_UNIT_PX, target)
-        }
-    }
-
-    private fun applyOffsetVisibility() {
-        binding.fullscreenOffsetLeft.typeface = TimerTypefaces.timerTypeface(this)
-        binding.fullscreenOffsetRight.typeface = TimerTypefaces.timerTypeface(this)
-        binding.fullscreenOffsetLeft.visibility =
-            if (offsetsMs.isNotEmpty()) android.view.View.VISIBLE else android.view.View.INVISIBLE
-        binding.fullscreenOffsetRight.visibility =
-            if (offsetsMs.size >= 2) android.view.View.VISIBLE else android.view.View.INVISIBLE
-    }
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean =
+        event.escapeAsBack(onBackPressedDispatcher::onBackPressed) || super.onKeyDown(keyCode, event)
 
     override fun onDestroy() {
         runCatching { unregisterReceiver(timezoneChangedReceiver) }
@@ -215,34 +193,49 @@ class FullscreenTimerActivity : AppCompatActivity() {
         // burning battery for nothing. The ``lifecycleScope`` itself is
         // cancelled in ``onDestroy``, so no manually-managed scope is
         // needed.
+        // Rhythm aids follow the clock in every phase while the activity is started.
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                SharedRemoteClock.nowUtcMs.collectLatest { nowUtcMs ->
-                    val timerText = timeline.formatRemaining(nowUtcMs, showMs)
-                    if (timerTextGate.accept(timerText)) {
-                        // Digit-count changes (a far-out WAITING phase grows
-                        // the minutes field past 2 digits, and it shrinks
-                        // back as the battle nears) change the line width,
-                        // so the fitted size must be recomputed. Rare by
-                        // construction: at most once per minute boundary.
-                        val lengthChanged =
-                            binding.fullscreenTimerText.text?.length != timerText.length
-                        binding.fullscreenTimerText.text = timerText
-                        if (lengthChanged) refitTimerText()
-                    }
-                    if (offsetsMs.isNotEmpty()) {
-                        val left = timeline.formatOffsetSeconds(nowUtcMs, offsetsMs[0])
-                        if (offsetLeftGate.accept(left)) {
-                            binding.fullscreenOffsetLeft.text = left
-                        }
-                    }
-                    if (offsetsMs.size >= 2) {
-                        val right = timeline.formatOffsetSeconds(nowUtcMs, offsetsMs[1])
-                        if (offsetRightGate.accept(right)) {
-                            binding.fullscreenOffsetRight.text = right
-                        }
-                    }
+                val cue = face.cueView ?: return@repeatOnLifecycle
+                cue.setBattleStart(timeline.battleStartUtcMs(SharedRemoteClock.currentNowUtcMs()))
+                cue.setLive(true)
+                try {
+                    SharedRemoteClock.anchors.collect { cue.reanchor() }
+                } finally {
+                    cue.setLive(false)
                 }
+            }
+        }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                // The current grid frame first, then the loop's frames. The flow
+                // first replays the frame it held when the loop parked (screen
+                // off, backgrounded), so that one is skipped.
+                renderFrame(SharedRemoteClock.currentNowUtcMs())
+                SharedRemoteClock.nowUtcMs.drop(1).collect { nowUtcMs -> renderFrame(nowUtcMs) }
+            }
+        }
+    }
+
+    /**
+     * One frame. One native call (Rust core); the readout reaches the label
+     * from the timeline's reused char buffer, only on a real change (no
+     * allocation per frame).
+     */
+    private fun renderFrame(nowUtcMs: Long) {
+        val tl = timeline
+        if (tl.render(nowUtcMs, showMs, offsetsMs)) {
+            // Digit-count changes (a far-out WAITING phase grows the minutes
+            // field past 2 digits, and it shrinks back as the battle nears)
+            // refit inside the face: at most once per minute boundary.
+            face.render(tl.frameChars, tl.frameTextLength)
+        }
+        face.cueView?.setBattleStart(tl.battleStartUtcMs(nowUtcMs))
+        for (i in 0 until tl.frameOffsetCount) {
+            val text = tl.frameOffsetText(i)
+            if (text !== lastOffsetTexts[i]) {
+                lastOffsetTexts[i] = text
+                face.renderOffset(i, text)
             }
         }
     }

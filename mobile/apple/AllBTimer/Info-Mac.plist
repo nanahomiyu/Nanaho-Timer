@@ -14,6 +14,8 @@
     <string>$(PRODUCT_NAME)</string>
     <key>CFBundleDisplayName</key>
     <string>Nanaho Timer</string>
+    <key>LSHasLocalizedDisplayName</key>
+    <true/>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
@@ -35,16 +37,19 @@
     <string>public.app-category.utilities</string>
     <key>NSHighResolutionCapable</key>
     <true/>
-    <!-- Register the bundled Inter Bold font so SwiftUI can resolve it by
-         family name. macOS reads fonts from the subfolder named here (the
-         AppKit equivalent of iOS UIAppFonts); FontLoader also registers it at
-         runtime via CTFontManager, and falls back to the system monospaced
-         bold face if the .ttf is absent. -->
+    <!-- Inter Bold for SwiftUI by family name. The build copies
+         Inter-Bold.ttf to Contents/Resources (XcodeGen flattens the Fonts
+         group), so this Fonts subfolder does not exist in the bundle; the
+         font is loaded at runtime by FontLoader.registerBundledFonts()
+         (CTFontManagerRegisterFontsForURL). Do not point this key at the
+         real folder: the runtime call would then fail as already registered
+         and FontLoader would report the system fallback. If the .ttf is
+         absent FontLoader falls back to the system monospaced bold face. -->
     <key>ATSApplicationFontsPath</key>
     <string>Fonts</string>
     <!-- ATS is enforced by default; making the choice explicit documents that
-         Nanaho Timer's only outbound traffic is UDP NTP on port 123 (handled
-         via NWConnection, outside ATS scope). No HTTPS/HTTP exceptions, no
+         Nanaho Timer's only outbound traffic is UDP NTP on port 123 (Network
+         framework UDP flows, outside ATS scope). No HTTPS/HTTP exceptions, no
          telemetry, no analytics. -->
     <key>NSAppTransportSecurity</key>
     <dict>

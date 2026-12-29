@@ -1,0 +1,66 @@
+# Nanaho Timer shared core: the canonical timer rules (crates/nanaho_core)
+# and one thin binding crate per host (bindings/).
+[workspace]
+resolver = "2"
+members = [
+    "crates/nanaho_core",
+    "bindings/jni",
+    "bindings/c",
+    "bindings/wasm",
+    "bindings/wasm_sync",
+    "bindings/wasm_practice",
+    "tools/gen_vectors",
+]
+exclude = ["fuzz"]
+default-members = ["crates/nanaho_core"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+nanaho_core = { path = "crates/nanaho_core" }
+
+# Production code must not be able to panic: every crate that ships opts in
+# with `[lints] workspace = true`.
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+# Allow the verification-only configuration without enabling it in builds.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+indexing_slicing = "deny"
+panic = "deny"
+unreachable = "deny"
+todo = "deny"
+unimplemented = "deny"
+arithmetic_side_effects = "deny"
+panic_in_result_fn = "deny"
+
+# panic = "abort" everywhere: the core has no panicking construct (lints above),
+# unwinding across extern "C" / JNI / wasm is either UB or a hard abort
+# anyway, and abort drops the unwind tables (smaller binaries). A bug that does
+# panic therefore ends the process instead of corrupting host state.
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+debug = false
+strip = "symbols"
+
+# wasm-bindgen reads custom sections that `strip` would delete; the wasm build
+# strips after bindgen (wasm-opt) instead.
+[profile.wasm-release]
+inherits = "release"
+strip = "none"
+
+# The no_std JNI cdylib also needs abort in development builds because
+# it has no eh_personality for unwinding.
+[profile.dev]
+panic = "abort"

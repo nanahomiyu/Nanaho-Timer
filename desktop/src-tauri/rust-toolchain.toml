@@ -1,0 +1,6 @@
+# Keep the desktop channel in sync with core/rust-toolchain.toml.
+# Run cargo from desktop/src-tauri/ so rustup picks up this file.
+[toolchain]
+channel = "1.100.1"
+components = ["clippy", "rustfmt"]
+profile = "minimal"

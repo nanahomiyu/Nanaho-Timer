@@ -1,0 +1,18 @@
+[package]
+name = "nanaho_wasm_practice"
+description = "wasm-bindgen binding of nanaho_core::practice for the practice screen (loaded only when it opens)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+nanaho_core.workspace = true
+wasm-bindgen = { version = "=0.2.130", default-features = false, features = ["std"] }
+
+[lints]
+workspace = true

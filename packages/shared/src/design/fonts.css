@@ -1,0 +1,124 @@
+/* Rounded UI faces use two weights and per-locale stacks (tokens.css).
+ * The eight bold timer faces cover digits and a few signs.
+ * ui/scripts/sync-assets.mjs copies the OFL subsets from assets/fonts/woff2.
+ * A face loads only for characters on screen, so an English window can
+ * defer CJK fonts until the language menu shows a CJK name. */
+
+@font-face {
+  font-family: "Nanaho UI Latin";
+  src: url("../../../../assets/fonts/woff2/NanahoUI-Latin-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range:
+    U+0020-007E, U+00A0-00FF, U+0131, U+0152-0153, U+02C6, U+02DA, U+02DC,
+    U+2010-2027, U+2030-203A, U+2044, U+20AC, U+2122, U+2212, U+2215, U+2264;
+}
+@font-face {
+  font-family: "Nanaho UI Latin";
+  src: url("../../../../assets/fonts/woff2/NanahoUI-Latin-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range:
+    U+0020-007E, U+00A0-00FF, U+0131, U+0152-0153, U+02C6, U+02DA, U+02DC,
+    U+2010-2027, U+2030-203A, U+2044, U+20AC, U+2122, U+2212, U+2215, U+2264;
+}
+@font-face {
+  font-family: "Nanaho UI TC";
+  src: url("../../../../assets/fonts/woff2/NanahoUI-TC-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Nanaho UI TC";
+  src: url("../../../../assets/fonts/woff2/NanahoUI-TC-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Nanaho UI SC";
+  src: url("../../../../assets/fonts/woff2/NanahoUI-SC-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Nanaho UI SC";
+  src: url("../../../../assets/fonts/woff2/NanahoUI-SC-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Nanaho UI JP";
+  src: url("../../../../assets/fonts/woff2/NanahoUI-JP-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Nanaho UI JP";
+  src: url("../../../../assets/fonts/woff2/NanahoUI-JP-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Nanaho Timer Inter";
+  src: url("../../../../assets/fonts/woff2/NanahoTimer-Inter.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Nanaho Timer Flex";
+  src: url("../../../../assets/fonts/woff2/NanahoTimer-Flex.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Nanaho Timer Chiron";
+  src: url("../../../../assets/fonts/woff2/NanahoTimer-Chiron.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Nanaho Timer Atkinson";
+  src: url("../../../../assets/fonts/woff2/NanahoTimer-Atkinson.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Nanaho Timer B612";
+  src: url("../../../../assets/fonts/woff2/NanahoTimer-B612.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Nanaho Timer Overpass";
+  src: url("../../../../assets/fonts/woff2/NanahoTimer-Overpass.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Nanaho Timer JetBrains";
+  src: url("../../../../assets/fonts/woff2/NanahoTimer-JetBrains.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Nanaho Timer Seg7";
+  src: url("../../../../assets/fonts/woff2/NanahoTimer-Seg7.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}

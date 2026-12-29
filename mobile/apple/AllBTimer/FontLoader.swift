@@ -3,6 +3,8 @@ import Foundation
 import SwiftUI
 #if canImport(UIKit)
 import UIKit
+#elseif canImport(AppKit)
+import AppKit
 #endif
 
 /// Registers the bundled Inter Bold font so SwiftUI and UIKit can resolve
@@ -44,12 +46,13 @@ enum FontLoader {
         return bundledFontIsAvailable
     }
 
+    /// Ink boxes and cue anchors measure unscaled points, including in a preview.
     /// The preferred live-timer font. Drops to `.system` monospaced digits
     /// if the bundled asset is missing — still fixed-width, still readable.
     static func timerFont(size: CGFloat) -> Font {
         registerBundledFonts()
         if bundledFontIsAvailable {
-            return .custom("Inter", size: size).weight(.bold).monospacedDigit()
+            return .custom("Inter", fixedSize: size).weight(.bold).monospacedDigit()
         }
         return .system(size: size, weight: .bold, design: .default).monospacedDigit()
     }
@@ -131,6 +134,84 @@ enum FontLoader {
             }
         }
         return UIFont.systemFont(ofSize: size, weight: weight)
+    }
+
+    /// ``uiKitTimerFont(size:weight:)`` in timer face [id]; Inter (and an
+    /// unknown or missing face) is exactly the 1.2.x font.
+    static func uiKitTimerFont(id: String, size: CGFloat) -> UIFont {
+        if let name = timerFaceName(id), let font = UIFont(name: name, size: size) {
+            return font
+        }
+        return uiKitTimerFont(size: size, weight: .bold)
+    }
+    #endif
+
+    // MARK: - Timer faces
+
+    /// The seven non-Inter timer faces: digit subsets from `assets/fonts/ttf`
+    /// (the font build, ~4-17 KB each, OFL notices kept in their
+    /// name tables), bundled as resources. Each is a single Bold face named
+    /// by PostScript name, so no weight is synthesised. Registered lazily on
+    /// first use: a user who never picks a face never loads one.
+    private static let timerFaces: [String: (file: String, postScript: String)] = [
+        "flex": ("NanahoTimer-Flex", "NanahoTimerFlex-Bold"),
+        "chiron": ("NanahoTimer-Chiron", "NanahoTimerChiron-Bold"),
+        "atkinson": ("NanahoTimer-Atkinson", "NanahoTimerAtkinson-Bold"),
+        "b612": ("NanahoTimer-B612", "NanahoTimerB612-Bold"),
+        "overpass": ("NanahoTimer-Overpass", "NanahoTimerOverpass-Bold"),
+        "jetbrains": ("NanahoTimer-JetBrains", "NanahoTimerJetBrains-Bold"),
+        "seg7": ("NanahoTimer-Seg7", "NanahoTimerSeg7-Bold"),
+    ]
+    private static var registeredFaces: [String: Bool] = [:]
+
+    /// PostScript name of timer face [id] once registered, or nil for Inter,
+    /// an unknown id or a face missing from the bundle.
+    static func timerFaceName(_ id: String) -> String? {
+        guard let face = timerFaces[id] else { return nil }
+        lock.lock()
+        defer { lock.unlock() }
+        if let ok = registeredFaces[id] { return ok ? face.postScript : nil }
+        var ok = false
+        if let url = Bundle.main.url(forResource: face.file, withExtension: "ttf") {
+            var errorRef: Unmanaged<CFError>?
+            ok = CTFontManagerRegisterFontsForURL(url as CFURL, .process, &errorRef)
+            if !ok, let error = errorRef?.takeRetainedValue(),
+               CFErrorGetCode(error) == CTFontManagerError.alreadyRegistered.rawValue {
+                ok = true
+            }
+        }
+        registeredFaces[id] = ok
+        return ok ? face.postScript : nil
+    }
+
+    /// ``timerFont(size:)`` in timer face [id]. Inter (and an unknown or
+    /// missing face) is exactly the 1.2.x font.
+    static func timerFont(id: String, size: CGFloat) -> Font {
+        if let name = timerFaceName(id) {
+            return .custom(name, fixedSize: size)
+        }
+        return timerFont(size: size)
+    }
+
+    #if os(macOS)
+    /// AppKit tabular-digit timer font for timer face `id`, matching ``timerFont(id:size:)``.
+    static func appKitTimerFont(id: String, size: CGFloat) -> NSFont {
+        registerBundledFonts()
+        let base: NSFont
+        if let name = timerFaceName(id), let f = NSFont(name: name, size: size) {
+            base = f
+        } else if bundledFontIsAvailable,
+                  let inter = NSFont(name: "Inter-Bold", size: size) ?? NSFont(name: "Inter Bold", size: size) {
+            base = inter
+        } else {
+            base = NSFont.systemFont(ofSize: size, weight: .bold)
+        }
+        let feature: [NSFontDescriptor.FeatureKey: Any] = [
+            .typeIdentifier: kNumberSpacingType,
+            .selectorIdentifier: kMonospacedNumbersSelector,
+        ]
+        let desc = base.fontDescriptor.addingAttributes([.featureSettings: [feature]])
+        return NSFont(descriptor: desc, size: size) ?? base
     }
     #endif
 }

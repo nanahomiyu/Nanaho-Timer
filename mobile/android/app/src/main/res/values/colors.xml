@@ -1,5 +1,8 @@
 <resources>
-    <color name="app_surface">#F4F7FF</color>
+    <!-- Setup window behind the Compose screen (the redesign bg tokens), so a cold start
+         or a locale recreation never flashes another colour. -->
+    <color name="setup_bg">#FFEDF4FE</color>
+    <color name="setup_bg_dark">#FF070E22</color>
     <color name="overlay_box">#FF0B0E15</color>
     <color name="overlay_border">#FF3C4E70</color>
     <color name="overlay_text">#FFF8FBFF</color>
@@ -7,4 +10,7 @@
     <color name="fullscreen_background">#FF0D111A</color>
     <color name="fullscreen_text">#FFF8FBFF</color>
     <color name="fullscreen_offset_text">#FF9CB1D4</color>
+    <!-- Battle practice's window behind the court, light and dark like its pages. -->
+    <color name="practice_ground">@color/setup_bg</color>
+    <color name="practice_hint">#EB2563EB</color>
 </resources>

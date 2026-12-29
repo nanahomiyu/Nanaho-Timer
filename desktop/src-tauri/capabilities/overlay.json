@@ -1,0 +1,14 @@
+{
+  "identifier": "overlay",
+  "description": "The floating timer: its own size, menu and drag.",
+  "local": true,
+  "windows": [
+    "overlay"
+  ],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "common-commands",
+    "overlay-commands"
+  ]
+}

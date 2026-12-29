@@ -1,60 +1,108 @@
-import { useEffect, useRef, type ReactNode } from "react";
+/**
+ * A decision: an alert dialog that takes an answer from its own buttons.
+ * A press outside never answers it, Escape cancels, the safe choice has the
+ * focus first (`ModalCancel`, a child with `autoFocus`, else the first
+ * button), and the focus returns to the control it was opened from,
+ * or to the nearest one when the answer took that away.
+ */
+import {
+  useRef,
+  useState,
+  type ComponentPropsWithRef,
+  type ReactNode,
+} from "react";
+import * as AlertDialog from "@radix-ui/react-alert-dialog";
+import {
+  PortalHost,
+  escapeCloses,
+  focusOrigin,
+  focusPlace,
+  returnFocusTo,
+  type FocusPlace,
+  useSurface,
+} from "./layers";
 
-const FOCUSABLE =
-  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+export function ModalTitle(
+  props: ComponentPropsWithRef<typeof AlertDialog.Title>,
+) {
+  return <AlertDialog.Title {...props} />;
+}
+export function ModalDescription(
+  props: ComponentPropsWithRef<typeof AlertDialog.Description>,
+) {
+  return <AlertDialog.Description {...props} />;
+}
+export function ModalCancel(
+  props: ComponentPropsWithRef<typeof AlertDialog.Cancel>,
+) {
+  return <AlertDialog.Cancel {...props} />;
+}
+export function ModalAction(
+  props: ComponentPropsWithRef<typeof AlertDialog.Action>,
+) {
+  return <AlertDialog.Action {...props} />;
+}
 
 export function Modal(props: {
   open: boolean;
   onClose: () => void;
+  /** Where the focus goes on close when nothing had it at the opening (a
+   * click in Safari focuses no button). */
+  fallbackFocus?: (() => HTMLElement | null) | undefined;
+  /** For a dialog without a `ModalTitle`. */
+  label?: string | undefined;
   children: ReactNode;
 }): ReactNode {
-  const { open, onClose, children } = props;
-  const dialogRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        onClose();
-        return;
-      }
-      // Trap Tab inside the dialog — without this, Tab walks into the
-      // window behind the backdrop while the modal is "blocking" it.
-      if (e.key !== "Tab") return;
-      const dialog = dialogRef.current;
-      if (!dialog) return;
-      const focusable = Array.from(
-        dialog.querySelectorAll<HTMLElement>(FOCUSABLE),
-      );
-      if (focusable.length === 0) return;
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      const active = document.activeElement;
-      if (e.shiftKey) {
-        if (active === first || !dialog.contains(active)) {
-          e.preventDefault();
-          last.focus();
-        }
-      } else if (active === last || !dialog.contains(active)) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
-
-  if (!open) return null;
+  const { open, onClose } = props;
+  const [content, setContent] = useState<HTMLElement | null>(null);
+  // Read while rendering the opening: a child's autoFocus moves the focus
+  // before any effect runs.
+  const origin = useRef<FocusPlace | null>(null);
+  const wasOpen = useRef(false);
+  if (open && !wasOpen.current) {
+    const from = focusOrigin();
+    origin.current = from && focusPlace(from);
+  }
+  wasOpen.current = open;
+  useSurface(open);
   return (
-    <div
-      className="modal-backdrop"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
+    <AlertDialog.Root
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onClose();
       }}
     >
-      <div className="modal" role="dialog" aria-modal="true" ref={dialogRef}>
-        {children}
-      </div>
-    </div>
+      <AlertDialog.Portal container={document.body}>
+        <AlertDialog.Overlay className="modal-backdrop">
+          <AlertDialog.Content
+            className="modal"
+            ref={setContent}
+            aria-label={props.label}
+            onOpenAutoFocus={(e) => {
+              const box = e.currentTarget as HTMLElement;
+              queueMicrotask(() => {
+                if (box.contains(document.activeElement)) return;
+                box.querySelector("button")?.focus({ preventScroll: true });
+              });
+            }}
+            onKeyDown={(e) => {
+              // The Enter still held from the press that opened it is no answer.
+              if (e.repeat && e.key === "Enter") e.preventDefault();
+            }}
+            onEscapeKeyDown={(e) => {
+              if (!escapeCloses(e)) e.preventDefault();
+            }}
+            onCloseAutoFocus={(e) => {
+              e.preventDefault();
+              const to = props.fallbackFocus?.();
+              const place = origin.current ?? (to && focusPlace(to));
+              if (place) returnFocusTo(place, e.currentTarget);
+            }}
+          >
+            <PortalHost value={content}>{props.children}</PortalHost>
+          </AlertDialog.Content>
+        </AlertDialog.Overlay>
+      </AlertDialog.Portal>
+    </AlertDialog.Root>
   );
 }

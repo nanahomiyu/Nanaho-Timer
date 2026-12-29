@@ -1,0 +1,11 @@
+[[set]]
+identifier = "practice-commands"
+description = "Battle Practice: records, shared target window, calibration, round state and close."
+permissions = [
+  "allow-get-practice-records",
+  "allow-patch-practice-records",
+  "allow-set-rhythm",
+  "allow-set-calibration",
+  "allow-set-practice-round",
+  "allow-close-practice",
+]

@@ -1,4 +1,4 @@
-﻿# Build the Nanaho Timer iOS and macOS apps on GitHub Actions.
+# Build the Nanaho Timer iOS and macOS apps on GitHub Actions.
 #
 # This workflow is intentionally manual-only. Fork the repo, enable Actions
 # in your fork's Settings -> Actions -> General page, then run it via the
@@ -6,99 +6,138 @@
 # trigger automatically on push; modify the `on:` block if you want that in
 # your own fork.
 #
-# Artifacts produced:
-#   - NanahoTimer-ios-sideload-ipa.zip: an unsigned .ipa you can sign
-#     and sideload onto a real iOS device with AltStore, Sideloadly, or
-#     your Apple Developer signing path. See setup.md for end-user
-#     install instructions.
-#   - NanahoTimer-macos-app.zip: the unsigned macOS .app (zip) to run on
-#     a Mac. See setup.md for the Gatekeeper bypass + overlay usage.
+# Artifacts produced (GitHub wraps each download in a zip):
+#   - NanahoTimer-ios-sideload-ipa: NanahoTimer-sideload.ipa, an unsigned
+#     .ipa you can sign and sideload onto a real iOS device with AltStore,
+#     Sideloadly, or your Apple Developer signing path. See setup.md for
+#     end-user install instructions.
+#   - NanahoTimer-macos-app: NanahoTimer-macos.zip, the ad-hoc signed macOS
+#     .app. It is zipped with ditto before upload so the bundle keeps its
+#     symlinks and executable bits. See setup.md for the Gatekeeper steps
+#     and overlay usage.
 
 name: Build iOS & macOS
 
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build-ios:
     name: Build iOS app
     runs-on: macos-26
+    timeout-minutes: 40
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - name: Install xcodegen
-        run: brew install xcodegen
+      - name: Install xcodegen 2.46.0
+        run: |
+          curl -sSLf --retry 3 -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.46.0/xcodegen.zip
+          echo "4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+
+      # The timer rules live in the Rust crate under core/; rustup on the
+      # runner installs the toolchain pinned by core/rust-toolchain.toml and
+      # the script adds the Apple targets, then builds the static
+      # XCFramework and Swift bindings project.yml links.
+      - name: Build the Rust core XCFramework
+        run: core/scripts/build_xcframework.sh
 
       - name: Generate Xcode project
         run: xcodegen generate
         working-directory: mobile/apple
 
-      - name: Build and archive (unsigned)
+      - name: Archive (unsigned)
         run: |
           xcodebuild -project NanahoTimer.xcodeproj \
             -scheme NanahoTimer \
             -configuration Release \
-            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
             -derivedDataPath build/DerivedData \
             -archivePath build/NanahoTimer.xcarchive \
-            archive \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY=""
+            CODE_SIGN_IDENTITY="" \
+            SKIP_INSTALL=NO \
+            archive
         working-directory: mobile/apple
 
       - name: Package unsigned sideload IPA
         run: |
-          mkdir -p build/Payload
-          cp -R build/DerivedData/Build/Products/Release-iphoneos/NanahoTimer.app build/Payload/
-          cd build
-          zip -r NanahoTimer-ios-sideload-ipa Payload
-          rm -rf Payload
+          rm -rf build/ipa
+          mkdir -p build/ipa/Payload
+          ditto build/NanahoTimer.xcarchive/Products/Applications/NanahoTimer.app build/ipa/Payload/NanahoTimer.app
+          cd build/ipa
+          ditto -c -k --norsrc --keepParent Payload ../NanahoTimer-sideload.ipa
         working-directory: mobile/apple
 
       - name: Upload sideload IPA
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: NanahoTimer-ios-sideload-ipa
-          path: mobile/apple/build/NanahoTimer-ios-sideload-ipa
+          path: mobile/apple/build/NanahoTimer-sideload.ipa
+          if-no-files-found: error
+          retention-days: 14
 
   build-macos:
     name: Build macOS app
     runs-on: macos-26
+    timeout-minutes: 40
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - name: Install xcodegen
-        run: brew install xcodegen
+      - name: Install xcodegen 2.46.0
+        run: |
+          curl -sSLf --retry 3 -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.46.0/xcodegen.zip
+          echo "4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+
+      # The timer rules live in the Rust crate under core/; rustup on the
+      # runner installs the toolchain pinned by core/rust-toolchain.toml and
+      # the script adds the Apple targets, then builds the static
+      # XCFramework and Swift bindings project.yml links.
+      - name: Build the Rust core XCFramework
+        run: core/scripts/build_xcframework.sh
 
       - name: Generate Xcode project
         run: xcodegen generate
         working-directory: mobile/apple
 
-      - name: Build (unsigned)
+      - name: Build (Release, ad-hoc signed)
         run: |
           xcodebuild -project NanahoTimer.xcodeproj \
             -scheme NanahoTimerMac \
             -configuration Release \
-            -sdk macosx \
+            -destination 'generic/platform=macOS' \
             -derivedDataPath build/DerivedData \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY=""
+            CODE_SIGN_IDENTITY=- \
+            DEVELOPMENT_TEAM= \
+            build
         working-directory: mobile/apple
 
-      - name: Package unsigned macOS app
+      - name: Package macOS app
         run: |
-          cd build/DerivedData/Build/Products/Release
-          zip -r NanahoTimer-macos-app NanahoTimer.app
+          APP_PATH=build/DerivedData/Build/Products/Release/NanahoTimer.app
+          codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+          ditto -c -k --norsrc --keepParent "$APP_PATH" build/NanahoTimer-macos.zip
         working-directory: mobile/apple
 
       - name: Upload macOS app
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: NanahoTimer-macos-app
-          path: mobile/apple/build/DerivedData/Build/Products/Release/NanahoTimer-macos-app
+          path: mobile/apple/build/NanahoTimer-macos.zip
+          if-no-files-found: error
+          retention-days: 14

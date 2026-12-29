@@ -1,0 +1,1134 @@
+/* Order tracker (Legion Match). Loaded by the tracker's own chunk, so no
+ * other window parses it. One instrument panel: a header bar carrying the
+ * live battle clock, the two side palettes, and the status cards over the
+ * mirrored timeline. Side colour marks bars, dots and rings; text stays in
+ * the ink tokens so every label clears WCAG AA in both themes.
+ *
+ * Motion: transform / opacity / box-shadow only, 90-280 ms, each tied to an
+ * input or a state change, then everything stops. Nothing here animates
+ * while the tracker sits idle. */
+
+.orders-root {
+  --o-gap: 12px;
+  --o-tile-min: 96px;
+  --o-icon: 46px;
+  /* timeline extras (the --tl-* base palette lives in tokens.css) */
+  --tl-past: rgba(16, 24, 46, 0.045);
+  --tl-two-min-bg: #fff4e8;
+  /* A side's words on a panel, and its chip under white words: the bars'
+   * own blue and red are too light for either. */
+  --tl-us-text: #2563eb;
+  --tl-enemy-text: #dc2626;
+  --tl-us-chip: #2563eb;
+  --tl-enemy-chip: #dc2626;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--o-gap);
+  padding: 14px 16px 12px;
+  box-sizing: border-box;
+  color: var(--ink-2);
+}
+:root[data-theme="dark"] .orders-root {
+  --tl-past: rgba(0, 0, 0, 0.22);
+  --tl-two-min-bg: #2e2410;
+  --tl-us-text: var(--us);
+  --tl-enemy-text: var(--enemy);
+}
+.orders-root [data-side="us"] {
+  --side: var(--us);
+}
+.orders-root [data-side="enemy"] {
+  --side: var(--enemy);
+}
+
+/* -- header: title | live battle clock | layout + history + clear ---------------- */
+
+.orders-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  flex: none;
+}
+.orders-title {
+  min-width: 0;
+}
+.orders-title h1 {
+  margin: 0;
+  font-size: 19px;
+  line-height: 1.25;
+}
+.orders-title p {
+  margin: 2px 0 0;
+  font-size: var(--fs-hint);
+  color: var(--ink-3);
+  line-height: 1.4;
+}
+.orders-clock {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 46px;
+  padding: 0 18px 0 12px;
+  border-radius: var(--r-pill);
+  background: var(--t-ground);
+  color: var(--t-digits);
+  box-shadow: var(--shadow-card);
+  white-space: nowrap;
+}
+.orders-phase {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: var(--r-pill);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--t-label);
+}
+.orders-phase::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.orders-clock[data-phase="battle"] .orders-phase {
+  /* the crimson seal is reserved for "live" */
+  background: #f7758638;
+  color: #ffb3bd;
+}
+.orders-clock[data-phase="prep"] .orders-phase {
+  background: #f2c7772e;
+  color: #f6d79b;
+}
+.orders-clock-digits {
+  font-size: 26px;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  min-width: 4.2ch;
+  text-align: right;
+}
+.orders-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+.orders-actions .seg button {
+  min-width: 54px;
+}
+.orders-history {
+  display: inline-flex;
+  height: var(--h-control);
+  border-radius: var(--r-pill);
+  overflow: hidden;
+  background: var(--quiet);
+}
+.orders-iconbtn {
+  display: inline-grid;
+  place-items: center;
+  width: 42px;
+  color: var(--ink);
+  transition: background-color var(--t-micro) linear;
+}
+.orders-iconbtn:first-child {
+  border-radius: var(--r-pill) 0 0 var(--r-pill);
+}
+.orders-iconbtn:last-child {
+  border-radius: 0 var(--r-pill) var(--r-pill) 0;
+}
+.orders-iconbtn svg {
+  width: 18px;
+  height: 18px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .orders-iconbtn:hover:not(:disabled) {
+    background: var(--well-hover);
+  }
+}
+.orders-iconbtn:active:not(:disabled) {
+  background: var(--surf-3);
+}
+.orders-iconbtn:disabled svg {
+  opacity: 0.42;
+}
+.orders-clear {
+  height: var(--h-control);
+  font-size: var(--fs-control);
+}
+@media (hover: hover) and (pointer: fine) {
+  .orders-clear:hover:not(:disabled, .btn-primary) {
+    color: var(--seal);
+  }
+}
+
+/* The match is over: the palettes rest until a new one starts. Waiting for the
+ * time, only a used order can still be taken back. */
+.orders-root[data-match="ended"] .orders-tile,
+.orders-root[data-match="waiting"] .orders-tile:not([data-state="active"]) {
+  cursor: default;
+  opacity: 0.62;
+}
+
+/* -- body ---------------------------------------------------------------- */
+
+.orders-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: var(--o-gap);
+}
+.orders-palettes {
+  flex: 11;
+  min-width: 0;
+  display: flex;
+  gap: 10px;
+}
+.orders-right {
+  flex: 9;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* -- palette ------------------------------------------------------------- */
+
+.orders-palette {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 10px 8px 12px;
+  container-type: inline-size;
+}
+.orders-palette-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 2px;
+}
+.orders-side-name {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+}
+.orders-side-name::before,
+.orders-card-side::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--side);
+  box-shadow: 0 0 0 3px color-mix(in oklch, var(--side) 20%, transparent);
+  flex: none;
+}
+.orders-used {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  padding: 2px 9px;
+  border-radius: var(--r-pill);
+  background: var(--surf-2);
+}
+.orders-used[data-count="0"] {
+  font-weight: 400;
+  background: transparent;
+}
+.orders-filters {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+  padding-right: 2px;
+}
+.orders-search {
+  position: relative;
+  flex: 1;
+  min-width: 128px;
+  display: flex;
+}
+.orders-search svg {
+  position: absolute;
+  left: 11px;
+  top: 50%;
+  width: 15px;
+  height: 15px;
+  translate: 0 -50%;
+  color: var(--ink-4);
+  pointer-events: none;
+}
+.orders-search .input {
+  flex: 1;
+  min-width: 0;
+  padding-left: 34px;
+}
+.orders-search .input::-webkit-search-cancel-button {
+  cursor: pointer;
+}
+.orders-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: scroll; /* a short list keeps the tiles' width (global.css) */
+  overscroll-behavior: contain;
+  margin-top: 10px;
+  padding: 2px 4px 6px 2px;
+  contain: layout paint;
+}
+.orders-section-label {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 2px 0 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-2);
+  letter-spacing: 0.03em;
+}
+.orders-section-label span {
+  font-weight: 400;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.orders-deck-empty {
+  margin: 0 0 4px;
+  padding: 10px 12px;
+  border-radius: var(--r-field);
+  border: 1px dashed var(--line-2);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-3);
+}
+.orders-divider {
+  height: 1px;
+  margin: 12px 0 10px;
+  background: var(--line);
+}
+.orders-empty {
+  margin: 14px 0;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+
+/* -- tiles --------------------------------------------------------------- */
+
+.orders-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--o-tile-min), 1fr));
+  gap: 6px;
+}
+.orders-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  padding: 9px 5px 8px;
+  border-radius: var(--r-field);
+  border: 1px solid transparent;
+  background: var(--surf-2);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  transition:
+    transform var(--t-release) var(--ease-out),
+    box-shadow var(--t-micro) linear;
+}
+@media (hover: hover) and (pointer: fine) {
+  .orders-tile:hover:not([aria-disabled="true"]) {
+    background: var(--well);
+  }
+}
+.orders-tile:active:not([aria-disabled="true"]) {
+  background: var(--surf-3);
+  transform: scale(0.97);
+  transition-duration: var(--t-press);
+}
+.orders-tile-icon {
+  position: relative;
+  width: var(--o-icon);
+  height: var(--o-icon);
+  flex: none;
+}
+.orders-tile-icon img {
+  width: 100%;
+  height: 100%;
+  border-radius: 9px;
+  display: block;
+  -webkit-user-drag: none;
+}
+.orders-tile-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  margin-top: 2px;
+}
+/* The diamond matches the timeline's marker at the end of preparation. */
+.orders-tile-time {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 1px;
+}
+.ot-fig {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.15;
+}
+.ot-fig b {
+  display: inline-flex;
+  align-items: center;
+  height: 15px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+.ot-fig small {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ink-3);
+  letter-spacing: 0.02em;
+}
+.ot-eff b {
+  color: color-mix(in oklch, var(--side) 75%, var(--ink));
+}
+.ot-fig svg {
+  width: 10px;
+  height: 10px;
+  color: var(--side);
+}
+
+/* List rows keep the timing columns aligned across the deck and catalogue. */
+.orders-grid[data-layout="list"] {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 3px;
+}
+.orders-grid[data-layout="list"] .orders-tile {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px 6px 8px;
+  border-radius: 10px;
+  --o-icon: 36px;
+}
+.orders-grid[data-layout="list"] .orders-tile-name {
+  flex: 1;
+  min-width: 0;
+  text-align: start;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.orders-grid[data-layout="list"] .orders-tile-time {
+  flex: none;
+  gap: 0;
+  margin: 0;
+}
+.orders-grid[data-layout="list"] .ot-fig {
+  width: 44px;
+  align-items: flex-end;
+}
+.orders-grid[data-layout="list"] .ot-fig b {
+  font-size: 13.5px;
+}
+.orders-grid[data-layout="list"] .orders-tile-deck {
+  top: 50%;
+  left: 3px;
+  margin-top: -3px;
+}
+.orders-tile-deck {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--side);
+}
+.orders-tile-badge {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  border: 2px solid var(--surf);
+  box-sizing: border-box;
+}
+.orders-tile-badge svg {
+  width: 11px;
+  height: 11px;
+}
+
+/* used ("active" in the model): logged this match, click = un-log */
+.orders-tile[data-state="active"] {
+  background: color-mix(in oklch, var(--side) 13%, var(--surf));
+  border-color: color-mix(in oklch, var(--side) 70%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in oklch, var(--side) 70%, transparent);
+}
+@media (hover: hover) and (pointer: fine) {
+  .orders-tile[data-state="active"]:hover:not([aria-disabled="true"]) {
+    background: color-mix(in oklch, var(--side) 19%, var(--surf));
+  }
+}
+.orders-tile[data-state="active"] .orders-tile-icon img {
+  filter: saturate(0.55) brightness(0.72);
+}
+.orders-tile[data-state="active"] .orders-tile-badge {
+  background: var(--side);
+  color: #fff;
+  animation: orders-badge-in var(--t-state) var(--spring);
+}
+.orders-tile[data-state="active"]::after {
+  /* one-shot ring burst when the order is logged */
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  box-shadow: 0 0 0 0 color-mix(in oklch, var(--side) 55%, transparent);
+  animation: orders-logged 520ms var(--ease-out) forwards;
+  pointer-events: none;
+}
+@keyframes orders-logged {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in oklch, var(--side) 55%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0 10px color-mix(in oklch, var(--side) 0%, transparent);
+  }
+}
+@keyframes orders-badge-in {
+  from {
+    transform: scale(0.3);
+    opacity: 0;
+  }
+}
+
+/* blocked (使用不可): a same-type order is already used this match */
+.orders-tile[data-state="blocked"] {
+  background: transparent;
+  border-color: var(--line);
+  border-style: dashed;
+  cursor: not-allowed;
+  color: var(--ink-4);
+}
+.orders-tile[data-state="blocked"] .orders-tile-icon img {
+  filter: grayscale(1) brightness(0.5);
+  opacity: 0.7;
+}
+.orders-tile[data-state="blocked"] .orders-tile-badge {
+  background: var(--ink-3);
+  color: var(--surf);
+}
+.orders-tile[data-state="blocked"] .orders-tile-name {
+  color: var(--ink-4);
+}
+.orders-tile[data-state="blocked"] .orders-tile-time {
+  opacity: 0.35;
+}
+
+/* Narrow palettes (phones, split desktop windows): a compact tile. */
+@container (max-width: 250px) {
+  /* A long category beside it left the search no room for its words. */
+  .orders-filters {
+    flex-direction: column;
+  }
+  .orders-grid {
+    --o-tile-min: 72px;
+    gap: 5px;
+  }
+  .orders-tile {
+    padding: 7px 3px 6px;
+    --o-icon: 38px;
+  }
+  .orders-tile-name {
+    font-size: 10.5px;
+  }
+  .orders-tile-time {
+    gap: 5px;
+  }
+
+  /* Keep both sides in view. On narrow rows the aligned figures sit
+     under the name, leaving the icon at the leading edge. */
+  .orders-grid[data-layout="list"] .orders-tile {
+    --o-icon: clamp(24px, 18cqi, 34px);
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 3px 6px;
+    padding: 6px 5px 6px 8px;
+  }
+  .orders-grid[data-layout="list"] .orders-tile-icon {
+    grid-row: span 2;
+  }
+  .orders-grid[data-layout="list"] .orders-tile-name {
+    margin: 0;
+  }
+  .orders-grid[data-layout="list"] .orders-tile-time {
+    justify-content: space-between;
+  }
+  .orders-grid[data-layout="list"] .ot-fig {
+    width: auto;
+    align-items: flex-start;
+  }
+  .orders-grid[data-layout="list"] .ot-eff {
+    align-items: flex-end;
+  }
+}
+
+/* Reserve the detail lines even at rest so focusing an order never
+   resizes the scroll area. Narrow palettes also need room for the effect. */
+.orders-info {
+  --info-lines: 3;
+  margin-top: 6px;
+  min-height: calc(1.45em * var(--info-lines) + 7px);
+  padding: 6px 2px 0;
+  border-top: 1px solid var(--line);
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ink-3);
+  display: -webkit-box;
+  -webkit-line-clamp: var(--info-lines);
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+@container (max-width: 210px) {
+  .orders-info {
+    --info-lines: 4;
+  }
+}
+@container (max-width: 150px) {
+  .orders-info {
+    --info-lines: 5;
+  }
+}
+.orders-info b {
+  color: var(--ink);
+  font-weight: 700;
+}
+.orders-info-blocked {
+  color: var(--soft);
+  font-weight: 700;
+}
+.orders-info-idle {
+  color: var(--ink-3);
+}
+
+/* -- status cards -------------------------------------------------------- */
+
+.orders-status {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  flex: none;
+}
+.orders-card {
+  position: relative;
+  overflow: hidden;
+  padding: 10px 12px 12px;
+  min-height: 96px;
+  box-sizing: border-box;
+}
+.orders-card-side {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+.orders-card-row {
+  display: flex;
+  gap: 10px;
+  margin-top: 7px;
+  align-items: flex-start;
+}
+.orders-card-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 10px;
+  background: var(--surf-2);
+  overflow: hidden;
+  flex: none;
+}
+.orders-card-icon img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.orders-card-icon:empty {
+  border: 1px dashed var(--line-2);
+  background: transparent;
+  box-sizing: border-box;
+}
+.orders-card-text {
+  min-width: 0;
+}
+/* Three lines, each as high as its own text is drawn, whatever is in it (lh,
+   not em: a browser's minimum font size counts in it). */
+.orders-card-name,
+.orders-card-detail {
+  height: 1lh;
+  line-height: 1.45;
+}
+.orders-card-name {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.orders-card[data-idle] .orders-card-name {
+  font-weight: 400;
+  color: var(--ink-3);
+}
+/* One visual line per entry — a wrapped detail line would grow the card
+ * row and shift the timeline below it. */
+.orders-card-detail {
+  font-size: 12px;
+  color: var(--ink-3);
+  margin-top: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+.orders-card-detail b {
+  color: var(--ink);
+}
+.orders-card-detail .fire {
+  color: var(--side);
+  font-weight: 700;
+  filter: brightness(0.85);
+}
+:root[data-theme="dark"] .orders-card-detail .fire {
+  filter: brightness(1.25);
+}
+/* "activates at" + "· ends at": the end time wraps onto a clipped second
+ * row (so it vanishes whole) when the card is too narrow for both. */
+.orders-card-pair {
+  display: flex;
+  flex-wrap: wrap;
+  height: 1lh;
+  overflow: hidden;
+}
+/* The words round the activation time give way, never its digits. */
+.orders-card-detail .fire {
+  display: inline-flex;
+  max-width: 100%;
+  vertical-align: top;
+  white-space: pre;
+}
+.orders-card-detail .fire > span {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.orders-card-detail .fire > b {
+  flex: none;
+  color: inherit;
+}
+.orders-card-pair > span {
+  white-space: pre;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.orders-card-mods {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  display: flex;
+  gap: 4px;
+}
+.orders-card-mods img {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid var(--side);
+  background: var(--surf-2);
+  box-shadow: 0 1px 3px #0b163340;
+}
+/* Phase progress along the card's bottom edge. Updated once per second;
+ * the 1 s linear transition makes it glide on the compositor between
+ * updates (no script runs in between). */
+.orders-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: color-mix(in oklch, var(--side) 14%, transparent);
+}
+.orders-progress i {
+  display: block;
+  height: 100%;
+  background: var(--side);
+  transform-origin: left center;
+  transition: transform 220ms var(--ease-out);
+}
+.orders-progress[data-phase="casting"] i {
+  background: color-mix(in oklch, var(--side) 55%, var(--surf));
+}
+
+/* -- timeline ------------------------------------------------------------ */
+
+.orders-timeline {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  border-radius: var(--r-card);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--surf-2);
+}
+.orders-timeline canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+/* Anchored in the selected order's own column, clear of the centre ruler
+   (its 0:00 / 1:00 labels sit at the bottom centre). */
+/* Read and focused, never seen: the canvas draws these orders. */
+.orders-logged {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  list-style: none;
+  white-space: nowrap;
+}
+.orders-nudge {
+  position: absolute;
+  bottom: 22px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--r-pill);
+  background: var(--surf);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-pop);
+  animation: orders-rise var(--t-surface-in) var(--ease-out);
+}
+.orders-nudge[data-late] {
+  top: 38px;
+  bottom: auto;
+}
+.orders-nudge[data-side="us"] {
+  left: 18px;
+}
+.orders-nudge[data-side="enemy"] {
+  right: 18px;
+}
+.orders-nudge button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 12px 0 9px;
+  border: none;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background-color var(--t-micro) linear;
+}
+@media (hover: hover) and (pointer: fine) {
+  .orders-nudge button:hover {
+    background: var(--surf-2);
+  }
+}
+.orders-nudge button:active {
+  background: var(--well);
+}
+.orders-nudge svg {
+  width: 14px;
+  height: 14px;
+}
+.orders-nudge .sep {
+  width: 1px;
+  height: 18px;
+  background: var(--line-2);
+}
+@keyframes orders-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.orders-hint {
+  flex: none;
+  text-align: center;
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+.orders-arrow {
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  vertical-align: -0.08em;
+}
+
+/* -- confirm modals ------------------------------------------------------ */
+
+.orders-modal h2 {
+  margin: 0;
+  font-size: var(--fs-card);
+}
+.orders-modal p {
+  margin: 8px 0 0;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  color: var(--ink-2);
+}
+.orders-modal p b {
+  color: var(--ink);
+}
+.orders-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.orders-loading {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  color: var(--ink-3);
+  font-size: 13px;
+}
+
+/* Small clock of the stacked layouts: shown (data-show) only while the
+ * header clock is scrolled out of view, so the battle clock stays in sight
+ * while the palettes are worked. Its strip is opaque and takes the presses
+ * over it: no order can be logged there unseen. One fade per show / hide; no
+ * running animation. */
+.orders-miniclock {
+  display: none;
+}
+@media (max-width: 959.98px) {
+  .orders-miniclock {
+    display: flex;
+    justify-content: center;
+    position: fixed;
+    inset: var(--top-edge, 0px) 0 auto;
+    z-index: 4;
+    padding: max(6px, env(safe-area-inset-top, 0px) - var(--top-edge, 0px)) 0
+      6px;
+    background: var(--bg);
+    box-shadow: 0 1px 0 var(--line);
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-8px);
+    transition:
+      opacity var(--t-micro) linear,
+      transform var(--t-release) var(--ease-out),
+      visibility 0s linear var(--t-micro);
+  }
+  .orders-miniclock[data-show] {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    transition:
+      opacity var(--t-micro) linear,
+      transform var(--t-release) var(--ease-out);
+  }
+  .orders-miniclock .orders-clock {
+    height: 36px;
+    gap: 8px;
+    padding: 0 14px 0 7px;
+    box-shadow: none;
+  }
+  .orders-miniclock .orders-phase {
+    height: 22px;
+    padding: 0 8px;
+    font-size: 11px;
+  }
+  .orders-miniclock .orders-clock-digits {
+    font-size: 19px;
+  }
+  /* The keyboard's focus never stops under the strip. */
+  :root:has(.orders-miniclock) {
+    scroll-padding-top: calc(
+      56px + max(env(safe-area-inset-top, 0px), var(--top-edge, 0px))
+    );
+  }
+}
+@media (max-width: 959.98px) and (prefers-reduced-motion: reduce) {
+  .orders-miniclock {
+    transform: none;
+  }
+}
+
+/* -- stacked layout (narrow windows, phones) ----------------------------- */
+
+@media (max-width: 959.98px) {
+  .orders-root {
+    height: 100%;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    padding-top: 0;
+  }
+  .orders-header {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "title clock clock"
+      "layout history clear";
+    gap: 8px;
+    padding: 12px 0 10px;
+    /* No backdrop blur: it would be redone for every scrolled frame. */
+    background: color-mix(in oklch, var(--bg) 96%, transparent);
+    box-shadow: 0 1px 0 var(--line);
+  }
+  .orders-title {
+    grid-area: title;
+  }
+  .orders-clock {
+    grid-area: clock;
+    justify-self: end;
+  }
+  .orders-actions {
+    display: contents;
+  }
+  .orders-actions .seg {
+    grid-area: layout;
+    justify-self: start;
+  }
+  .orders-history {
+    grid-area: history;
+  }
+  .orders-clear {
+    grid-area: clear;
+  }
+  .orders-body {
+    flex: none;
+    flex-direction: column;
+  }
+  .orders-palettes,
+  .orders-right {
+    flex: none;
+    /* svh, NOT dvh: dvh tracks the browser toolbar collapsing and
+       re-appearing, which made these sections visibly grow and shrink
+       mid-scroll. svh is a constant sized for the toolbar-visible state. */
+    height: 72vh;
+    height: 72svh;
+    min-height: 380px;
+  }
+  .orders-right {
+    /* Taller than the palettes: after the status cards take their share,
+       the remainder is the timeline canvas, and 15 minutes of battle needs
+       the extra rows for readable bars and precise drags. */
+    height: 115vh;
+    height: 115svh;
+    min-height: 640px;
+  }
+}
+/* Once the stacked header scrolls with the page, the subtitle is noise. */
+@media (max-width: 959.98px) and (max-height: 900px) {
+  .orders-title p {
+    display: none;
+  }
+}
+/* Phone width: the two status cards stack; side by side they crush the
+   order name + detail lines into unreadable slivers. */
+@media (max-width: 559.98px) {
+  .orders-root {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+  .orders-status {
+    grid-template-columns: 1fr;
+  }
+  .orders-palettes {
+    gap: 8px;
+  }
+  .orders-palette {
+    padding: 10px 6px 6px 8px;
+  }
+  .orders-clock {
+    height: 42px;
+    padding: 0 14px 0 8px;
+  }
+  .orders-clock-digits {
+    font-size: 22px;
+  }
+  .orders-clear {
+    padding: 0 12px;
+  }
+}
+
+@media (max-width: 419.98px) {
+  .orders-header {
+    gap: 6px;
+  }
+  .orders-actions .seg button {
+    min-width: 44px;
+    padding: 0 4px;
+  }
+  .orders-title h1 {
+    font-size: 16px;
+    text-wrap: balance;
+  }
+  .orders-clock {
+    gap: 6px;
+    padding: 0 10px 0 6px;
+  }
+  .orders-phase {
+    padding: 0 6px;
+    gap: 4px;
+  }
+  .orders-clock-digits {
+    font-size: 19px;
+  }
+  .orders-clear {
+    padding: 0 6px;
+    font-size: 13px;
+  }
+}
+
+/* Touch: 44px targets (hover tints are pointer-only: global.css "Hover"). */
+@media (pointer: coarse) {
+  .orders-nudge button {
+    height: 40px;
+  }
+}

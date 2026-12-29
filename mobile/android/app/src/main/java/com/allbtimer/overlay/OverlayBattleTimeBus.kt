@@ -14,12 +14,10 @@ import kotlinx.coroutines.flow.StateFlow
  * The setup screen skips publishing while the picker composes to an invalid
  * time, so the overlay keeps its last good timeline instead of resetting.
  *
- * `null` means "no battle-time edit this process yet"; the service then
- * keeps the battle time carried in the redelivered start Intent
- * ([OverlayService.EXTRA_BATTLE_TIME]), which also covers process restarts
- * (the bus resets, the Intent is re-delivered). Like the offsets, battle
- * time is per-battle state, so the Intent - not a global pref - remains the
- * source of truth at launch; the bus only carries live edits afterwards.
+ * `null` means "no battle-time edit this process yet". The saved config
+ * ([ConfigStore.load], written on every edit) is the source of truth at
+ * every start, process restarts included; the bus only carries live edits to
+ * a running overlay.
  */
 object OverlayBattleTimeBus {
     private val _battleTime = MutableStateFlow<String?>(null)

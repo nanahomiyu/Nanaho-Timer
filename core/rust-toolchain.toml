@@ -1,0 +1,7 @@
+# Pinned toolchain for every core build (rustup reads this file from the
+# current directory, so always run cargo from core/). Cross targets are added
+# by the build scripts (rustup target add) so a host-only build stays small.
+[toolchain]
+channel = "1.100.1"
+components = ["clippy", "rustfmt"]
+profile = "minimal"

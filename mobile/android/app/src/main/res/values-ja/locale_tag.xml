@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Which of the app's languages these texts are: resolved like any of them. -->
+    <string name="app_locale_tag">ja</string>
+</resources>

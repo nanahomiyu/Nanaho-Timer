@@ -1,80 +1,259 @@
-/* Design tokens — "dark instrument panel" direction.
- *
- * Every component consumes these variables; no hardcoded palette values
- * outside this file. Both themes are designed intentionally (the light
- * theme is not an inverted afterthought). Theme switching swaps the
- * `data-theme` attribute on <html>; `system` resolves in lib/theme.ts.
+/* The native apps share these colours, sizes, radii and shadows.
+ * Change packages/shared/src/design/tokens.json first. Theme switching
+ * sets `data-theme` on <html> after resolving the system preference.
  */
 
 :root {
-  /* type */
-  --font-timer: "Inter", "Consolas", monospace;
-  --font-body: "Segoe UI", system-ui, sans-serif;
+  /* Use the rounded faces in fonts.css for text and the timer faces for
+     digits. The stacks in assets/fonts/manifest.json keep Segoe UI and
+     the Microsoft CJK faces as fallbacks. */
+  --font-timer:
+    "Nanaho Timer Inter", "Inter", "Consolas", ui-monospace, monospace;
+  --font-body:
+    "Nanaho UI Latin", "Nanaho UI TC", "Nanaho UI SC", "Nanaho UI JP",
+    "Segoe UI", system-ui, sans-serif;
+  /* Japanese text on any locale's screen (order names stay Japanese): the ja
+     stack, so it draws in the bundled JP face rather than the TC / SC face or
+     a system font (a Linux desktop may have no CJK font at all). */
+  --font-ja:
+    "Nanaho UI Latin", "Nanaho UI JP", "Segoe UI", "Yu Gothic UI",
+    "Hiragino Sans", system-ui, sans-serif;
+  --font-num: "Nanaho Timer Inter", var(--font-body);
 
-  /* scale */
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
-  --duration-fast: 120ms;
-  --duration-normal: 220ms;
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  /* type scale (size, line height), two weights only: 400 and 700 */
+  --fs-page: 26px;
+  --lh-page: calc(32 / 26);
+  --fs-card: 17px;
+  --lh-card: calc(24 / 17);
+  --fs-row: 15px;
+  --lh-row: calc(21 / 15);
+  --fs-body: 14.5px;
+  --lh-body: calc(22 / 14.5);
+  --fs-hint: 13px;
+  --lh-hint: calc(18 / 13);
+  --fs-control: 14.5px;
+  --lh-control: calc(20 / 14.5);
+  --fs-main: 16px;
+  --lh-main: calc(22 / 16);
+  --fs-chip: 12.5px;
+  --lh-chip: calc(16 / 12.5);
+  --tr-cjk: 0.04em;
+  --tr-title: 0.03em;
 
-  /* semantic z-index scale — never use arbitrary literals */
+  /* shape + space */
+  --r-card: 20px;
+  --r-tile: 14px;
+  --r-field: 12px;
+  --r-item: 10px;
+  --r-sheet: 24px;
+  --r-pill: 999px;
+  --card-pad: 20px;
+  --card-gap: 14px;
+  --row-bleed: 8px;
+
+  /* controls: what a finger presses is taller (below) */
+  --h-control: 40px;
+  --h-main: 48px;
+  --h-row: 48px;
+  --seg-inset: 3px;
+
+  /* motion: transform / opacity / colour for one interaction, then still */
+  --ease-out: cubic-bezier(0.165, 0.84, 0.44, 1);
+  --ease-in: cubic-bezier(0.55, 0.055, 0.675, 0.19);
+  --ease-std: cubic-bezier(0.2, 0, 0, 1);
+  /* A spring as a CSS linear() curve where supported (Chromium 113+,
+     WebKit 17.2+); older WebKit keeps the ease-out curve. */
+  --spring: var(--ease-out);
+  --t-press: 90ms;
+  --t-release: 180ms;
+  --t-micro: 120ms;
+  --t-colour: 140ms;
+  --t-toggle: 240ms;
+  --t-state: 240ms;
+  /* disclosures (components/controls.tsx EXPAND_MS = the longest): a long
+     decelerating open, a shorter ease-in-out close, one curve family */
+  --t-expand: 300ms;
+  --t-collapse: 220ms;
+  --ease-expand: cubic-bezier(0.25, 1, 0.5, 1);
+  --ease-collapse: cubic-bezier(0.45, 0, 0.3, 1);
+  /* dropdowns and menus */
+  --t-pop-in: 150ms;
+  --t-pop-out: 100ms;
+  --t-sheet: 340ms;
+  --t-theme: 220ms;
+  --t-surface-in: 180ms;
+
+  /* semantic z-index scale */
   --z-modal: 50;
   --z-menu: 60;
 
-  /* theme-independent chrome bits */
-  --scrim: rgba(5, 8, 14, 0.55);
-  --shadow-thumb: 0 1px 4px rgba(0, 0, 0, 0.35);
-
-  /* fixed timer-surface colours (platform-stable, theme-independent —
-     the floating overlay box must look identical in both themes,
-     matching Android/Apple) */
-  --overlay-bg: #0f141f;
-  --overlay-border: #2a3448;
-  --overlay-text: #f8fbff;
-  --overlay-colon: #a6bde6;
-  --overlay-muted: #9cb1d4;
+  /* The live timer floats over the game, so its built-in look stays
+     independent of the theme (WINDOWS_OVERLAY_LOOK in timer/customization.ts). */
+  --t-ground: #0f141f;
+  --t-digits: #f8fbff;
+  --t-colon: #a6bde6;
+  --t-offset: #9cb1d4;
+  --t-label: #8b97b3;
+  --t-accent-dark: #ffd36b;
+  --t-accent-light: #1d4fd7;
 
   /* side accents (order tracker) */
   --us: #3b82f6;
   --enemy: #f05252;
 }
 
+@media (pointer: coarse) {
+  :root {
+    --h-control: 44px;
+  }
+}
+
+@media (max-width: 599.98px) {
+  :root {
+    --card-pad: 16px;
+  }
+}
+
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --spring: linear(
+      0,
+      0.19 8%,
+      0.53 18%,
+      0.83 29%,
+      1 41%,
+      1.035 52%,
+      1.03 63%,
+      1.005 82%,
+      1
+    );
+  }
+}
+
+:root[data-theme="light"],
+:root:not([data-theme]) {
+  color-scheme: light;
+  --bg: #edf4fe;
+  --bg-sky: #bbdefe;
+  --bg-blush: #f0e4f9;
+  --surf: #fdfdfe;
+  --surf-2: #edf2fb;
+  --surf-3: #d7e2f4;
+  --line: #344c7921;
+  --line-2: #344c793d;
+  --ink: #14203c;
+  --ink-2: #333f59;
+  --ink-3: #4f5c75;
+  --ink-4: #758196;
+  --primary: #2869bf;
+  --on-primary: #fdfdfe;
+  --accent: #2869bf;
+  --on-accent: #fdfdfe;
+  --focus: #054eb1;
+  --seal: #c01244;
+  --on-seal: #fefbfb;
+  --ok: #036946;
+  --ok-bg: #d2f5e2;
+  --warn: #8a5601;
+  --warn-bg: #feebc4;
+  --soft: #a24019;
+  --soft-bg: #ffe5dc;
+  --idle: #404d66;
+  --idle-bg: #dde5f2;
+  --well: #e0e9f7;
+  --well-hover: #d5e1f4;
+  --well-page: #2869bf1f;
+  --slab: #ffffff;
+  --on-slab: #2869bf;
+  --pick: #d8e7fb;
+  --primary-hover: #2461b2;
+  --primary-press: #1f569f;
+  --seal-press: #a00d38;
+  --switch-on: #2869bf;
+  --switch-off: #8191ab;
+  --thumb: #ffffff;
+  --scrim: #0b16334d;
+  --foe: #c2336f;
+  --shadow-card: 0 1px 2px 0 #14203c0f, 0 10px 26px -18px #14203c4d;
+  --shadow-slab: 0 1px 2px 0 #14203c1f, 0 2px 6px -1px #14203c1f;
+  --shadow-main: inset 0 1px 0 0 #ffffff33, 0 8px 18px -10px #2869bfa6;
+  --shadow-pop: 0 14px 36px -12px #14203c4d;
+  /* light over the court picture on the Practice pages */
+  --veil: linear-gradient(#edf4ffa6 0%, #e4eeff80 60%, #dfe9ffa6 100%);
+
+  /* the order tracker's timeline: its own palette */
+  --tl-bg: #eef1f8;
+  --tl-panel: #ffffff;
+  --tl-ruler: #e4e9f4;
+  --tl-grid: #d4dae8;
+  --tl-axis: #5b6785;
+  --tl-now: #0f141f;
+  --tl-now-text: #f8fbff;
+  --tl-two-min: #c2410c;
+  --tl-empty: #606d88;
+  --tl-label: #1f2a40;
+  --tl-sub: #5b6880;
+  --tl-prep-us: #a8c4f0;
+  --tl-prep-enemy: #f2b8bc;
+  --tl-ended: #c7cfdf;
+  --tl-queued: #9aa5bc;
+}
+
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0c111c;
-  --bg-raised: #121826;
-  --panel: #161d2e;
-  --panel-2: #1b2336;
-  --panel-hover: #222b40;
-  --border: #273149;
-  --border-strong: #34405e;
-  --text: #eef3fc;
-  --text-muted: #93a1be;
-  /* ≥4.5:1 on --panel — the old #5a6680 sat at ~2.9:1 and failed WCAG AA
-   * for the 11-12px captions/footer text it is used on. */
-  --text-faint: #7d88a0;
+  --bg: #070e22;
+  --bg-sky: #0d3467;
+  --bg-blush: #2e1c41;
+  --surf: #111c32;
+  --surf-2: #1b2942;
+  --surf-3: #293a59;
+  --line: #bcd3f221;
+  --line-2: #bcd3f242;
+  --ink: #f2f5fb;
+  --ink-2: #d3dbe7;
+  --ink-3: #abb9cc;
+  --ink-4: #78879f;
+  --primary: #96c9ff;
+  --on-primary: #0b1936;
+  --accent: #8bc3fe;
+  --on-accent: #0b1936;
+  --focus: #bedfff;
+  --seal: #f77586;
+  --on-seal: #23060a;
+  --ok: #75dcac;
+  --ok-bg: #0e3929;
+  --warn: #f2c777;
+  --warn-bg: #403012;
+  --soft: #f5ae8e;
+  --soft-bg: #46271c;
+  --idle: #b5c2d5;
+  --idle-bg: #283347;
+  --well: #22314c;
+  --well-hover: #2a3b5a;
+  --well-page: #bcd3f21f;
+  --slab: #4b6a96;
+  --on-slab: #f2f5fb;
+  --pick: #2a4567;
+  --primary-hover: #a6d1ff;
+  --primary-press: #7fb5ee;
+  --seal-press: #e0606f;
+  --switch-on: #3f82d6;
+  --switch-off: #5d6e8b;
+  --thumb: #f6f9fc;
+  --scrim: #03071399;
+  --foe: #ff9ac4;
+  --shadow-card: inset 0 1px 0 0 #ffffff0d, 0 12px 28px -16px #01040db3;
+  --shadow-slab: inset 0 1px 0 0 #ffffff1f, 0 1px 3px 0 #01040d66;
+  --shadow-main: inset 0 1px 0 0 #ffffff66;
+  --shadow-pop: 0 16px 40px -12px #01040dcc;
+  /* light over the court picture on the Practice pages */
+  --veil: linear-gradient(
+    #0a1530c4 0%,
+    #0c1a3a99 55.00000000000001%,
+    #0a1530cc 100%
+  );
 
-  --accent: #3b82f6;
-  --accent-hover: #5694f8;
-  --accent-press: #2563eb;
-  --accent-text: #ffffff;
-  --accent-soft: rgba(59, 130, 246, 0.14);
-  --focus-ring: rgba(86, 148, 248, 0.55);
-
-  --green-bg: #14342a;
-  --green-text: #6fe2a8;
-  --yellow-bg: #3c3116;
-  --yellow-text: #f3cf7e;
-  --red-bg: #41201f;
-  --red-text: #f5a3a0;
-  --grey-bg: #232c41;
-  --grey-text: #aab6cf;
-
-  --danger: #ef4444;
-  --danger-hover: #dc2626;
-
+  /* the order tracker's timeline: its own palette */
   --tl-bg: #0f141f;
   --tl-panel: #161d2b;
   --tl-ruler: #121826;
@@ -90,77 +269,26 @@
   --tl-prep-enemy: #8f4a52;
   --tl-ended: #39435a;
   --tl-queued: #6b7894;
-
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 24px rgba(0, 0, 0, 0.28);
-  --shadow-pop: 0 8px 40px rgba(0, 0, 0, 0.55);
 }
 
-:root[data-theme="light"] {
-  color-scheme: light;
-  --bg: #eef1f7;
-  --bg-raised: #e6eaf3;
-  --panel: #ffffff;
-  --panel-2: #f5f7fc;
-  --panel-hover: #eef2f9;
-  --border: #d9dfec;
-  --border-strong: #c2cbde;
-  --text: #16202f;
-  --text-muted: #5b6880;
-  /* ≥4.5:1 on --panel (white) — the old #94a0b8 sat at ~2.6:1. */
-  --text-faint: #67748f;
-
-  --accent: #2563eb;
-  --accent-hover: #1d4fd7;
-  --accent-press: #1a45bd;
-  --accent-text: #ffffff;
-  --accent-soft: rgba(37, 99, 235, 0.1);
-  --focus-ring: rgba(37, 99, 235, 0.45);
-
-  --green-bg: #d7f4e3;
-  --green-text: #126b3a;
-  --yellow-bg: #ffecc2;
-  --yellow-text: #7a4f12;
-  --red-bg: #fbd5d5;
-  --red-text: #8a1f1f;
-  --grey-bg: #e1e6f1;
-  --grey-text: #3f4b66;
-
-  --danger: #dc2626;
-  --danger-hover: #b91c1c;
-
-  --tl-bg: #eef1f8;
-  --tl-panel: #ffffff;
-  --tl-ruler: #e4e9f4;
-  --tl-grid: #d4dae8;
-  --tl-axis: #6b7896;
-  --tl-now: #0f141f;
-  --tl-now-text: #f8fbff;
-  --tl-two-min: #c2410c;
-  --tl-empty: #67748f;
-  --tl-label: #1f2a40;
-  --tl-sub: #5b6880;
-  --tl-prep-us: #a8c4f0;
-  --tl-prep-enemy: #f2b8bc;
-  --tl-ended: #c7cfdf;
-  --tl-queued: #9aa5bc;
-
-  --shadow-card:
-    0 1px 2px rgba(22, 32, 47, 0.06), 0 6px 24px rgba(22, 32, 47, 0.07);
-  --shadow-pop: 0 8px 40px rgba(22, 32, 47, 0.22);
-}
-
-/* Locale-aware body stacks: route CJK through Microsoft's curated
- * ClearType chain (same rationale as the legacy Segoe UI fix — but in
- * Chromium/DirectWrite even mixed-script text shapes correctly). */
+/* Per-locale UI stacks (manifest `stacks`): Latin face first, then the
+ * locale's rounded CJK face, then the platform's curated CJK UI face. */
 :root[lang="zh-Hant"] {
   --font-body:
-    "Segoe UI", "Microsoft JhengHei UI", "Microsoft JhengHei", system-ui,
-    sans-serif;
+    "Nanaho UI Latin", "Nanaho UI TC", "Segoe UI", "Microsoft JhengHei UI",
+    "PingFang TC", system-ui, sans-serif;
 }
 :root[lang="zh-Hans"] {
   --font-body:
-    "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+    "Nanaho UI Latin", "Nanaho UI SC", "Segoe UI", "Microsoft YaHei UI",
+    "PingFang SC", system-ui, sans-serif;
 }
 :root[lang="ja"] {
-  --font-body: "Segoe UI", "Yu Gothic UI", "Meiryo UI", system-ui, sans-serif;
+  --font-body:
+    "Nanaho UI Latin", "Nanaho UI JP", "Segoe UI", "Yu Gothic UI",
+    "Hiragino Sans", system-ui, sans-serif;
+}
+:root[lang="en"] {
+  --tr-cjk: 0;
+  --tr-title: 0;
 }

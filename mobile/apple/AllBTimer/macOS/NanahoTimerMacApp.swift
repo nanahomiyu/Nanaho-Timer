@@ -2,41 +2,52 @@ import SwiftUI
 
 /// Entry point for Nanaho Timer on macOS.
 ///
-/// The macOS build shares the entire setup screen (``ContentView``) and the
-/// full sync / timer model with the iOS app. The only product difference is
-/// the live surface: instead of iOS Picture-in-Picture it shows a clean
-/// always-on-top floating overlay window (``MacOverlayController``), mirroring
-/// the Windows overlay. The iOS-only `@main` (``AllBTimerApp``), the PiP
-/// pipeline, and the second-iPad fullscreen view are excluded from this
-/// target in `project.yml`.
-///
-/// Built against the macOS 26 SDK (Liquid Glass) with a backward-compatible
-/// deployment target: the shared `AdaptiveGlass` / `GlassStyles` helpers gate
-/// `.glassEffect(...)` behind `#available(macOS 26, *)` and fall back to
-/// `.ultraThinMaterial` on older macOS, so one binary renders correctly from
-/// the deployment floor through macOS 26.
+/// The setup screen (``ContentView``), sync and timer model are the iOS app's;
+/// the live surface is an always-on-top overlay (``MacOverlayController``).
+/// ``SetupWindowCoordinator`` keeps the session while the window is closed, so
+/// the overlay runs on and the Dock icon brings the setup window back.
 @main
 struct NanahoTimerMacApp: App {
+    @NSApplicationDelegateAdaptor(SetupWindowCoordinator.self) private var setup
+    @ObservedObject private var localization = LocalizationManager.shared
+    @ObservedObject private var lock = MacOverlayLock.shared
+    @ObservedObject private var placed = MacOverlayPlaced.shared
+
     var body: some Scene {
-        WindowGroup {
-            ContentView()
-                // The shared setup column caps its own content at 640 pt; give
-                // the host window a comfortable default that shows the whole
-                // setup column on first launch (header → tiles → setup card →
-                // status → action buttons → calibration → footer) so the user
-                // never has to hand-resize to see the controls. The previous
-                // 760 pt ideal opened shorter than the content, forcing a
-                // manual drag. SwiftUI clamps the ideal to the screen's visible
-                // frame, so on smaller displays the ScrollView still handles the
-                // overflow gracefully.
+        WindowGroup(id: "setup") {
+            ContentView(model: setup.model)
                 .frame(minWidth: 480, idealWidth: 600, minHeight: 560, idealHeight: 1000)
+                .modifier(OpenTitleBar())
+                .background(SetupWindowRegistration(coordinator: setup).frame(width: 0, height: 0))
         }
         .windowResizability(.contentMinSize)
         .commands {
-            // A single setup window is all this utility needs; drop the
-            // default Cmd-N "New Window" so the user can't spawn duplicate
-            // setup screens (the clock + overlay are app-wide singletons).
+            // One setup window: the clock and the overlay are app-wide.
             CommandGroup(replacing: .newItem) {}
+            CommandGroup(after: .windowArrangement) {
+                Button(localization.t("mac_show_setup")) { setup.showSetup() }
+                    .keyboardShortcut("0", modifiers: .command)
+                Toggle(localization.t("position_lock_label"), isOn: $lock.on)
+                Button(localization.t("position_reset")) { setup.resetPlace() }
+                    .disabled(!placed.saved)
+            }
+            CommandGroup(replacing: .help) {
+                Button(localization.t("wizard_reopen")) { setup.showSetup(guide: true) }
+            }
+        }
+    }
+}
+
+/// The page's own sky runs up behind the window buttons; its header already
+/// names the app. The window keeps its title for the Window menu and VoiceOver.
+private struct OpenTitleBar: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(macOS 15, *) {
+            content
+                .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+                .toolbar(removing: .title)
+        } else {
+            content
         }
     }
 }

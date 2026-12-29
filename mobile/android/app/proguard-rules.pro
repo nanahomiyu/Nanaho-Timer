@@ -1,4 +1,4 @@
-# Nanaho Timer — R8 keep rules.
+# Nanaho Timer R8 keep rules.
 #
 # The release build runs through R8 (``isMinifyEnabled = true``) to strip
 # unused library code (Compose tooling, unused material icons, AppCompat
@@ -11,8 +11,7 @@
 #   - Anything annotated with @Keep
 #   - native methods, enum values()/valueOf(), Parcelable CREATOR
 #
-# Compose's compiler plugin emits its own ``consumer-rules.pro`` covering
-# runtime + UI internals, so we do not duplicate those here.
+# Compose supplies its own consumer rules for the runtime and UI internals.
 
 # 1. App-package data classes ------------------------------------------------
 #
@@ -27,7 +26,10 @@
 -keep class com.allbtimer.overlay.OffsetCache { *; }
 -keep class com.allbtimer.overlay.ClockStatus { *; }
 -keep class com.allbtimer.overlay.SessionTimeline { *; }
--keep class com.allbtimer.overlay.NtpSample { *; }
+# The Rust core's JNI entry points bind by symbol name
+# (Java_com_allbtimer_overlay_NanahoCore_*), so the class and its native
+# method names must survive obfuscation.
+-keep class com.allbtimer.overlay.NanahoCore { native <methods>; }
 -keepclassmembers class com.allbtimer.overlay.** {
     public <init>(...);
 }

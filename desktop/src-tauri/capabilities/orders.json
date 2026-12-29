@@ -1,0 +1,14 @@
+{
+  "identifier": "orders",
+  "description": "The order tracker: clock stamps, preferences and order links.",
+  "local": true,
+  "windows": [
+    "orders"
+  ],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "common-commands",
+    "orders-commands"
+  ]
+}

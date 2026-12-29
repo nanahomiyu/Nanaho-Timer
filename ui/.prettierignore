@@ -2,3 +2,6 @@ dist
 public
 node_modules
 src/locales
+src/lib/core/generated
+src/web/core/generated
+src/lib/practice/generated

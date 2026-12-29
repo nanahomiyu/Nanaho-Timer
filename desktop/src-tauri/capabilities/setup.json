@@ -1,0 +1,14 @@
+{
+  "identifier": "setup",
+  "description": "The setup window: settings, sync and overlay control.",
+  "local": true,
+  "windows": [
+    "setup"
+  ],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "common-commands",
+    "setup-commands"
+  ]
+}

@@ -1,0 +1,27 @@
+/* Landscape only (landscape.ts): while the viewport is taller than wide the
+   pages stay laid out under one plain message (a running round stands
+   still, as under the HOME box) and take no input (`inert`). */
+.pr-portrait {
+  position: absolute;
+  inset: 0;
+  /* Over every page, the intro's fixed guide (40) and any open menu. */
+  z-index: calc(var(--z-menu) + 1);
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 24px;
+  padding: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l);
+  background: var(--bg);
+  outline: none;
+  animation: pr-fade 220ms ease-out;
+}
+.pr-portrait p {
+  max-width: 22em;
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--fs-card);
+  font-weight: 700;
+  line-height: 1.5;
+  text-align: center;
+  text-wrap: balance;
+}

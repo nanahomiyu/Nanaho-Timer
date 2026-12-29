@@ -1,0 +1,22 @@
+[package]
+name = "nanaho_jni"
+description = "Hand-written JNI binding of nanaho_core for the Android app (no JNA)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+# The no_std library supplies its own panic handler, which conflicts with std.
+test = false
+doctest = false
+
+[dependencies]
+nanaho_core.workspace = true
+# Raw jni.h definitions only (no dependencies, no runtime).
+jni-sys = "=0.4.1"
+
+[lints]
+workspace = true

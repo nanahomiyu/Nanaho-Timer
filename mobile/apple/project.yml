@@ -7,14 +7,20 @@ options:
 settings:
   base:
     PRODUCT_NAME: NanahoTimer
-    MARKETING_VERSION: 1.2.1
-    CURRENT_PROJECT_VERSION: 4
+    MARKETING_VERSION: 2.0.0
+    CURRENT_PROJECT_VERSION: 5
     SWIFT_VERSION: 5.9
     ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    # The Rust core arrives as a static library; strip what the app never calls.
+    DEAD_CODE_STRIPPING: YES
+    # Nanaho on the setup screen: YES copies her built assets (assets/mascot) into
+    # the app's Mascot/ folder; `xcodebuild ... NANAHO_MASCOT=NO` builds without her
+    # (no header button or corner figure).
+    NANAHO_MASCOT: YES
 
 targets:
   # iOS / iPadOS app. Picture-in-Picture live surface; full-screen second-iPad
-  # timer. Built against the iOS 26 SDK with a 16.0 deployment target.
+  # timer. Built against the iOS 26+ SDK with a 16.0 deployment target.
   NanahoTimer:
     type: application
     platform: iOS
@@ -31,10 +37,59 @@ targets:
           - Info.plist
           - Info-Mac.plist
           - macOS
+      # Fonts from assets/fonts/ttf include the timer digit
+      # subsets, registered lazily by FontLoader (Inter stays the full
+      # AllBTimer/Fonts/Inter-Bold.ttf), and the rounded UI faces (Latin / TC /
+      # SC / JP, Regular + Bold) for every word of the setup screen, registered
+      # lazily per locale stack by UIFaces.
+      - path: ../../assets/fonts/ttf
+        includes:
+          - "NanahoTimer-*.ttf"
+          - "NanahoUI-*.ttf"
+        excludes:
+          - "NanahoTimer-Inter.ttf"
+        buildPhase: resources
+        group: TimerFonts
+      # The practice court and its notice (assets/practice), kept as a folder
+      # (<resources>/practice) so its NOTICE.md never meets another one.
+      - path: ../../assets/practice
+        type: folder
+        buildPhase: resources
+      # The licences of everything in the app.
+      - path: ../../THIRD_PARTY_NOTICES.txt
+        buildPhase: resources
+    # The app renders Nanaho live from the figure, texture, manifest, staging data,
+    # voice clips and header icon in <resources>/Mascot. Setting NANAHO_MASCOT=NO
+    # omits the folder.
+    postCompileScripts:
+      - name: Nanaho assets
+        basedOnDependencyAnalysis: false
+        script: |
+          set -eu
+          dest="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/Mascot"
+          rm -rf "$dest"
+          if [ "${NANAHO_MASCOT:-YES}" != "YES" ]; then
+            echo "Nanaho: left out (NANAHO_MASCOT=${NANAHO_MASCOT})"
+            exit 0
+          fi
+          src="$SRCROOT/../../assets/mascot"
+          if [ ! -f "$src/figure.json" ]; then
+            echo "warning: Nanaho: $src has no figure.json; building without her"
+            exit 0
+          fi
+          mkdir -p "$dest/voice"
+          cp "$src/figure.json" "$src/figure.webp" "$src/manifest.json" "$src/staging.json" "$src/NOTICE.md" "$dest/"
+          cp "$src"/voice/v[0-9][0-9].m4a "$dest/voice/"
+          cp "$SRCROOT/../../assets/icons/nanaho_timer_96.webp" "$dest/icon.webp"
+    dependencies:
+      # Rust core C ABI (module NanahoCoreC): core/scripts/build_xcframework.sh
+      # builds it; run it before xcodegen.
+      - framework: ../../core/out/apple/NanahoCore.xcframework
+        embed: false
 
   # macOS app. Shares the entire setup screen + sync/timer model with iOS;
   # replaces PiP with a clean always-on-top floating overlay window (the
-  # Windows model). Built against the macOS 26 SDK (Liquid Glass) with a 13.0
+  # Windows model). Built against the macOS 26+ SDK (Liquid Glass) with a 13.0
   # deployment target so the shared glass helpers fall back to material below
   # macOS 26. Excludes the iOS `@main`, the PiP pipeline, and the iPad-only
   # fullscreen view.
@@ -53,10 +108,56 @@ targets:
           - Info-Mac.plist
           - AllBTimerApp.swift
           - PiPTimerController.swift
-          - PiPTimerSheet.swift
           - FullscreenTimerView.swift
+      # Fonts from assets/fonts/ttf include the timer digit
+      # subsets, registered lazily by FontLoader (Inter stays the full
+      # AllBTimer/Fonts/Inter-Bold.ttf), and the rounded UI faces (Latin / TC /
+      # SC / JP, Regular + Bold) for every word of the setup screen, registered
+      # lazily per locale stack by UIFaces.
+      - path: ../../assets/fonts/ttf
+        includes:
+          - "NanahoTimer-*.ttf"
+          - "NanahoUI-*.ttf"
+        excludes:
+          - "NanahoTimer-Inter.ttf"
+        buildPhase: resources
+        group: TimerFonts
+      # The practice court and its notice (assets/practice), kept as a folder
+      # (<resources>/practice) so its NOTICE.md never meets another one.
+      - path: ../../assets/practice
+        type: folder
+        buildPhase: resources
+      # The licences of everything in the app.
+      - path: ../../THIRD_PARTY_NOTICES.txt
+        buildPhase: resources
+    # The app renders Nanaho live from the figure, texture, manifest, staging data,
+    # voice clips and header icon in <resources>/Mascot. Setting NANAHO_MASCOT=NO
+    # omits the folder.
+    postCompileScripts:
+      - name: Nanaho assets
+        basedOnDependencyAnalysis: false
+        script: |
+          set -eu
+          dest="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/Mascot"
+          rm -rf "$dest"
+          if [ "${NANAHO_MASCOT:-YES}" != "YES" ]; then
+            echo "Nanaho: left out (NANAHO_MASCOT=${NANAHO_MASCOT})"
+            exit 0
+          fi
+          src="$SRCROOT/../../assets/mascot"
+          if [ ! -f "$src/figure.json" ]; then
+            echo "warning: Nanaho: $src has no figure.json; building without her"
+            exit 0
+          fi
+          mkdir -p "$dest/voice"
+          cp "$src/figure.json" "$src/figure.webp" "$src/manifest.json" "$src/staging.json" "$src/NOTICE.md" "$dest/"
+          cp "$src"/voice/v[0-9][0-9].m4a "$dest/voice/"
+          cp "$SRCROOT/../../assets/icons/nanaho_timer_96.webp" "$dest/icon.webp"
+    dependencies:
+      - framework: ../../core/out/apple/NanahoCore.xcframework
+        embed: false
 
-# Explicit shared schemes so CI can build the Release app deterministically.
+# Explicit shared schemes so xcodebuild can build the Release app deterministically.
 schemes:
   NanahoTimer:
     build:

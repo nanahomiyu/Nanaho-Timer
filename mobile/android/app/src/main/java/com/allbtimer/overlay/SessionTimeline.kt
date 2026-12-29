@@ -1,5 +1,6 @@
 package com.allbtimer.overlay
 
+import java.time.DateTimeException
 import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
@@ -18,224 +19,299 @@ data class TimelineSnapshot(
     val remainingMs: Long,
 )
 
+/**
+ * Timer model for one battle time in one zone: a thin wrapper over the shared
+ * Rust core ([NanahoCore], spec `docs/core-contracts.md`). The core owns every
+ * rule (phase table, rollover choice, grammar, formatting, offsets, settings);
+ * this class keeps the host-only part, `java.time` turning the battle time into
+ * the three candidate instants (yesterday / today / tomorrow, gap times
+ * forward, overlap times earlier), and the cached battle start.
+ *
+ * Per frame, the live surfaces call [render] once and read [frameChars] /
+ * [frameTextLength] / [frameOffsetText]: one JNI call into caller-owned
+ * arrays, the readout copied into a reused `CharArray` when its bytes change,
+ * offsets from a static table. Nothing is allocated per frame, changed or
+ * not; [frameText] builds a `String` only when read.
+ * [render] and its buffers are main-thread only (overlay collector and
+ * Compose both run on the main looper); the battle-start cache is a single
+ * immutable holder, so [snapshot] / [formatOffsetSeconds] are safe elsewhere.
+ *
+ * Any battle-time text is accepted: [normalizeBattleTime] maps what an
+ * earlier release stored to its wall time and anything else to the default,
+ * so a stale Intent extra or pref never throws here.
+ */
 class SessionTimeline(
     battleTime: String,
-    private val zoneId: ZoneId,
-    private val preBattleMs: Long = 180_000L,
-    private val battleMs: Long = 900_000L,
+    internal val zoneId: ZoneId,
 ) {
-    private val normalizedBattleTime = normalizeBattleTime(battleTime)
-    private val selectedLocalTime = parseBattleTime(normalizedBattleTime)
-    /// Reusable buffer for ``formatRemaining`` — without this the
-    /// per-frame ``String.format`` would allocate a fresh ``Formatter``
-    /// plus a short-lived ``String`` on every call (up to 100 Hz from
-    /// the overlay ``collectLatest`` and from Compose recomposition on
-    /// the setup screen). Since ``formatRemaining`` is only called from
-    /// the main thread (overlay ``Dispatchers.Main.immediate`` collector
-    /// + Compose recomposition both run on the main looper), the buffer
-    /// is safe to reuse without synchronisation.
-    private val formatBuffer = StringBuilder(8)
-
-    fun snapshot(nowUtcMs: Long): TimelineSnapshot {
-        val battleStartUtcMs = resolveBattleStartUtcMs(nowUtcMs)
-        val prepStartUtcMs = battleStartUtcMs - preBattleMs
-        val battleEndUtcMs = battleStartUtcMs + battleMs
-        return when {
-            nowUtcMs < prepStartUtcMs -> TimelineSnapshot(Phase.WAITING, prepStartUtcMs - nowUtcMs)
-            nowUtcMs < battleStartUtcMs -> TimelineSnapshot(Phase.PREP, battleStartUtcMs - nowUtcMs)
-            nowUtcMs < battleEndUtcMs -> TimelineSnapshot(Phase.BATTLE, battleEndUtcMs - nowUtcMs)
-            else -> TimelineSnapshot(Phase.FINISHED, 0L)
-        }
+    private val selectedLocalTime: LocalTime = parseBattleTime(normalizeBattleTime(battleTime)).let {
+        LocalTime.of(it / 60, it % 60)
     }
 
     /**
-     * Two-digit "SS" readout for the advanced-mode offset timer.
-     *
-     * Mirrors Python `format_offset_seconds` and Swift
-     * `SessionTimeline.formatOffsetSeconds`. Returns the seconds digit pair
-     * of the timer state `offsetMs` from now (i.e. with `offsetMs` already
-     * subtracted from the current remaining time). Centisecond snap matches
-     * `formatRemaining` so the offset and main readouts never race by one
-     * tick.
+     * Cached battle start. The core cache rule (`schedule_needs_refresh`:
+     * refresh when now < computedAt or now > start + BATTLE_DURATION_MS) is
+     * folded into a validity window when the start is computed, so a frame
+     * checks two longs instead of making a second native call.
      */
-    fun formatOffsetSeconds(nowUtcMs: Long, offsetMs: Long): String {
-        val remainingMs = snapshot(nowUtcMs).remainingMs
-        val offsetted = remainingMs - offsetMs
-        if (offsetted <= 0L) return "00"
-        val totalCentiseconds = (offsetted + 5L) / 10L
-        val seconds = ((totalCentiseconds % 6_000L) / 100L).toInt()
-        return if (seconds < 10) "0$seconds" else seconds.toString()
+    private class Schedule(val computedAtMs: Long, val battleStartMs: Long) {
+        val validUntilMs: Long = saturatingAdd(battleStartMs, BATTLE_DURATION_MS)
     }
 
-    fun formatRemaining(nowUtcMs: Long, showCentiseconds: Boolean = true): String {
-        val totalCentiseconds = ((snapshot(nowUtcMs).remainingMs.coerceAtLeast(0L) + 5L) / 10L)
-        val minutes = (totalCentiseconds / 6_000L).toInt()
-        val seconds = ((totalCentiseconds % 6_000L) / 100L).toInt()
-        val centiseconds = (totalCentiseconds % 100L).toInt()
-        val sb = formatBuffer
-        sb.setLength(0)
-        // Minutes can exceed two digits during WAITING — users pick any
-        // daily battle time, so a battle 4 hours out renders as 240
-        // minutes remaining. ``appendTwoDigit`` would emit the literal
-        // char ``'0' + 24 = ':'`` for the tens place, corrupting the
-        // overlay text. ``appendZeroPaddedMinutes`` keeps the two-digit
-        // minimum width and grows naturally for larger values; seconds
-        // and centiseconds stay bounded to ``[0, 60)`` / ``[0, 100)`` by
-        // construction so the fixed two-digit path is correct for them.
-        appendZeroPaddedMinutes(sb, minutes)
-        sb.append(':')
-        appendTwoDigit(sb, seconds)
-        // ``showCentiseconds=false`` (the "show ms" toggle off) drops the
-        // ``:CC`` field for a compact MM:SS readout; the WRAP_CONTENT
-        // overlay box re-measures to hug the shorter line. Same MM:SS the
-        // full readout shows. Cross-platform contract — Python
-        // ``format_timer_centiseconds(show_centiseconds=)`` and Swift.
-        if (showCentiseconds) {
-            sb.append(':')
-            appendTwoDigit(sb, centiseconds)
+    @Volatile private var schedule: Schedule? = null
+
+    private val frameOut = ByteArray(NanahoCore.OUT_LEN)
+    private val lastTextBytes = ByteArray(NanahoCore.OUT_LEN)
+    private var lastTextLen = -1
+    private var offsetsSource: List<Long>? = null
+    private var offsetsArray = LongArray(0)
+
+    private val textChars = CharArray(NanahoCore.OUT_LEN)
+    private var textCache: String? = ""
+
+    /**
+     * Readout of the last [render] call, ASCII digits and colons in the first
+     * [frameTextLength] slots. Reused and overwritten by every changed frame:
+     * read it right after [render], never keep it.
+     */
+    val frameChars: CharArray get() = textChars
+
+    /** Number of readout characters in [frameChars]. */
+    var frameTextLength: Int = 0
+        private set
+
+    /** Readout of the last [render] call as a String, built on first read after a change. */
+    val frameText: String
+        get() = textCache ?: String(textChars, 0, frameTextLength).also { textCache = it }
+
+    /** Phase of the last [render] call. */
+    val framePhase: Phase
+        get() = phaseOf(frameOut[NanahoCore.OUT_PHASE].toInt())
+
+    /** Number of offset readouts the last [render] call produced. */
+    val frameOffsetCount: Int
+        get() = frameOut[NanahoCore.OUT_OFFSET_COUNT].toInt()
+
+    /** "SS" readout of offset [index] from the last [render] call. */
+    fun frameOffsetText(index: Int): String =
+        TWO_DIGITS[frameOut[NanahoCore.OUT_OFFSETS + index].toInt().coerceIn(0, 99)]
+
+    /**
+     * The per-frame call: phase, remaining time, readout and offset readouts
+     * in one native call. Returns true when the readout changed.
+     */
+    fun render(nowUtcMs: Long, showCentiseconds: Boolean, offsetsMs: List<Long>): Boolean =
+        renderAt(nowUtcMs, battleStartUtcMs(nowUtcMs), showCentiseconds, offsetsMs)
+
+    /**
+     * [render] against an explicit battle start instead of the daily battle
+     * time: battle practice draws its own battle (core `practice_battle_start_elapsed`)
+     * through the same buffers and change check. Main-thread only, like [render].
+     */
+    fun renderAt(nowUtcMs: Long, battleStartUtcMs: Long, showCentiseconds: Boolean, offsetsMs: List<Long>): Boolean {
+        if (offsetsMs !== offsetsSource) {
+            offsetsSource = offsetsMs
+            offsetsArray = offsetsMs.toLongArray()
         }
-        return sb.toString()
-    }
-
-    private fun appendTwoDigit(sb: StringBuilder, value: Int) {
-        sb.append(('0' + (value / 10)))
-        sb.append(('0' + (value % 10)))
-    }
-
-    private fun appendZeroPaddedMinutes(sb: StringBuilder, value: Int) {
-        val safe = value.coerceAtLeast(0)
-        if (safe < 100) {
-            appendTwoDigit(sb, safe)
-        } else {
-            sb.append(safe.toString())
+        NanahoCore.renderFrame(
+            nowUtcMs,
+            battleStartUtcMs,
+            showCentiseconds,
+            offsetsArray,
+            offsetsArray.size,
+            frameOut,
+        )
+        val len = frameOut[NanahoCore.OUT_TEXT_LEN].toInt()
+        var same = len == lastTextLen
+        if (same) {
+            for (i in 0 until len) {
+                if (frameOut[NanahoCore.OUT_TEXT + i] != lastTextBytes[i]) {
+                    same = false
+                    break
+                }
+            }
         }
+        if (same) return false
+        System.arraycopy(frameOut, NanahoCore.OUT_TEXT, lastTextBytes, 0, len)
+        lastTextLen = len
+        for (i in 0 until len) textChars[i] = (lastTextBytes[i].toInt() and 0x7F).toChar()
+        frameTextLength = len
+        textCache = null
+        return true
     }
 
-    private fun resolveBattleStartUtcMs(nowUtcMs: Long): Long {
-        val nowLocal = Instant.ofEpochMilli(nowUtcMs).atZone(zoneId)
-        var battleStartLocal = nowLocal.toLocalDate().atTime(selectedLocalTime).atZone(zoneId)
-        val battleEndLocal = battleStartLocal.plusNanos(battleMs * 1_000_000L)
-        if (nowLocal.isAfter(battleEndLocal)) {
-            battleStartLocal = battleStartLocal.plusDays(1)
+    fun snapshot(nowUtcMs: Long): TimelineSnapshot {
+        val out = ByteArray(NanahoCore.OUT_LEN)
+        val remaining = NanahoCore.renderFrame(nowUtcMs, battleStartUtcMs(nowUtcMs), true, null, 0, out)
+        return TimelineSnapshot(phaseOf(out[NanahoCore.OUT_PHASE].toInt()), remaining)
+    }
+
+    /**
+     * Two-digit "SS" readout of the timer state [offsetMs] in the future: one
+     * primitive JNI call, the label from a static table (no allocation; the
+     * setup preview runs it per field on every clock tick).
+     */
+    fun formatOffsetSeconds(nowUtcMs: Long, offsetMs: Long): String =
+        TWO_DIGITS[NanahoCore.frameOffsetSeconds(nowUtcMs, battleStartUtcMs(nowUtcMs), offsetMs).coerceIn(0, 99)]
+
+    fun formatRemaining(nowUtcMs: Long, showCentiseconds: Boolean = true): String =
+        NanahoCore.formatTimer(snapshot(nowUtcMs).remainingMs, showCentiseconds)
+
+    /** Battle start for [nowUtcMs], recomputed only when the core cache rule says so. */
+    fun battleStartUtcMs(nowUtcMs: Long): Long {
+        val cached = schedule
+        if (cached != null && nowUtcMs >= cached.computedAtMs && nowUtcMs <= cached.validUntilMs) {
+            return cached.battleStartMs
         }
-        return battleStartLocal.toInstant().toEpochMilli()
+        val today = Instant.ofEpochMilli(nowUtcMs).atZone(zoneId).toLocalDate()
+        // atZone: a gap time moves forward by the gap, an overlap time takes
+        // the earlier offset (docs/core-contracts.md section 3).
+        // Near the ends of the Long range a candidate instant has no epoch-ms
+        // value (`toEpochMilli` throws); it becomes the core's sentinel
+        // (Long.MIN_VALUE / Long.MAX_VALUE), which the chooser never picks as a
+        // battle (docs/core-contracts.md section 3).
+        fun candidate(daysFromToday: Long): Long {
+            val instant = try {
+                today.plusDays(daysFromToday).atTime(selectedLocalTime).atZone(zoneId).toInstant()
+            } catch (_: DateTimeException) {
+                return if (daysFromToday < 0) Long.MIN_VALUE else Long.MAX_VALUE
+            }
+            return try {
+                instant.toEpochMilli()
+            } catch (_: ArithmeticException) {
+                if (instant.epochSecond < 0) Long.MIN_VALUE else Long.MAX_VALUE
+            }
+        }
+        val start = NanahoCore.chooseBattleStartMs(candidate(-1), candidate(0), candidate(1), nowUtcMs)
+        // A sentinel start ("no battle") is never cached (core rule: its window
+        // would saturate to forever).
+        schedule = if (start != Long.MIN_VALUE && start != Long.MAX_VALUE) Schedule(nowUtcMs, start) else null
+        return start
     }
 
     companion object {
-        /**
-         * Cap on a single advanced-mode offset value. Mirrors Python
-         * `OFFSET_MS_LIMIT` and Swift `SessionTimeline.offsetMsLimit`.
-         */
-        const val OFFSET_MS_LIMIT_MS: Long = 3_600_000L
-        /** Maximum offsets the UI accepts (and can render). */
-        const val MAX_OFFSETS: Int = 2
+        private val C = NanahoCore.constantTable
+
+        /** Two-digit strings 00-99, so offset readouts never allocate. */
+        private val TWO_DIGITS: Array<String> = Array(100) { if (it < 10) "0$it" else it.toString() }
+
+        val PREP_DURATION_MS: Long = C[0]
+        val BATTLE_DURATION_MS: Long = C[1]
+
+        /** Cap on a single advanced-mode offset value (core `OFFSET_MS_LIMIT`). */
+        val OFFSET_MS_LIMIT_MS: Long = C[2]
+
+        /** Maximum offsets persisted and rendered by the core (6). */
+        val MAX_OFFSETS: Int = C[3].toInt()
+
+        /** Manual-calibration bounds (core `CALIBRATION_MS_LIMIT` / `_STEP_MS`). */
+        val CALIBRATION_MS_LIMIT_MS: Long = C[4]
+        val CALIBRATION_STEP_MS: Long = C[5]
+
+        /** Overlay render-rate presets in frames per second. */
+        val OVERLAY_FPS_PRESETS: List<Int> = (8 until 13).map { C[it].toInt() }
+        /** Default overlay fps on every surface, also used for invalid stored values. */
+        val OVERLAY_FPS_DEFAULT: Int = C[13].toInt()
+
+        private fun saturatingAdd(a: Long, b: Long): Long {
+            val r = a + b
+            return if (((a xor r) and (b xor r)) < 0) (if (a < 0) Long.MIN_VALUE else Long.MAX_VALUE) else r
+        }
+
+        private fun phaseOf(code: Int): Phase = when (code) {
+            0 -> Phase.WAITING
+            1 -> Phase.PREP
+            2 -> Phase.BATTLE
+            else -> Phase.FINISHED
+        }
 
         /**
-         * Sanitise a heterogeneous list of offset entries into a clean
-         * `List<Long>` of in-range millisecond values. Drops empty
-         * strings, non-numeric entries, and out-of-range values silently
-         * — the caller renders an inline error from `R.string.offset_invalid`
-         * if the parsed list is shorter than the input length.
+         * Sanitise offset entries into in-range millisecond values: drops nulls
+         * and out-of-range values silently (the caller renders an inline error
+         * from `R.string.offset_invalid` when the list shrinks), keeps at most
+         * [MAX_OFFSETS].
          */
         fun sanitizeOffsets(values: List<Long?>): List<Long> {
             return values
                 .filterNotNull()
-                .filter { it >= -OFFSET_MS_LIMIT_MS && it <= OFFSET_MS_LIMIT_MS }
+                .filter { NanahoCore.offsetInRange(it) }
                 .take(MAX_OFFSETS)
         }
 
-        /**
-         * Manual-calibration bounds. A signed millisecond nudge applied to
-         * the *displayed* time (default 0 = render the disciplined clock
-         * unchanged). Mirrors Python `CALIBRATION_MS_LIMIT` /
-         * `CALIBRATION_STEP_MS` and Swift `calibrationMsLimit` /
-         * `calibrationStepMs`.
-         */
-        const val CALIBRATION_MS_LIMIT_MS: Long = 1_000L
-        const val CALIBRATION_STEP_MS: Long = 5L
-
-        /**
-         * Snap a raw calibration value to the 5 ms step and clamp to ±1 s.
-         * Null / out-of-range input degrades to 0 so a hand-edited or
-         * restored pref can never strand the timer on a nonsensical offset.
-         * Round half away from zero, symmetric about zero — identical to
-         * the Python and Swift mirrors (`sanitize_calibration_ms`).
-         */
+        /** Snap to the 5 ms step and clamp to +-1 s; null degrades to 0. */
         fun sanitizeCalibrationMs(value: Long?): Long {
             val ms = value ?: return 0L
-            val step = CALIBRATION_STEP_MS
-            val magnitude = ((kotlin.math.abs(ms) + step / 2L) / step) * step
-            val snapped = if (ms >= 0L) magnitude else -magnitude
-            return snapped.coerceIn(-CALIBRATION_MS_LIMIT_MS, CALIBRATION_MS_LIMIT_MS)
+            return NanahoCore.sanitizeCalibrationMs(ms.toDouble())
         }
 
-        /**
-         * Overlay render-rate presets (frames/sec). ``0`` is the smooth
-         * sentinel - render the 100 Hz centisecond tick unthrottled; a
-         * preset caps redraws to save power. Cross-platform contract:
-         * mirrors Python `OVERLAY_FPS_SMOOTH` / `OVERLAY_FPS_PRESETS` and
-         * the Windows picker. (iOS keeps its own `PiPFrameRate` enum.)
-         */
-        const val OVERLAY_FPS_SMOOTH: Int = 0
-        val OVERLAY_FPS_PRESETS: List<Int> = listOf(10, 15, 30, 60, 120)
+        /** A supported preset as is, else (0, the retired smooth value, included) [OVERLAY_FPS_DEFAULT]. */
+        fun sanitizeOverlayFps(value: Int): Int = NanahoCore.sanitizeOverlayFps(value.toLong()).toInt()
 
-        /**
-         * Coerce a raw frame-rate value to a supported preset or the smooth
-         * sentinel. Anything outside the preset set degrades to smooth so a
-         * hand-edited or forward-version pref can never strand the overlay
-         * on a nonsensical rate. Identical preset set in Python / TypeScript.
-         */
-        fun sanitizeOverlayFps(value: Int): Int {
-            return if (value in OVERLAY_FPS_PRESETS) value else OVERLAY_FPS_SMOOTH
+        fun defaultBattleTime(): String =
+            canonicalText(NanahoCore.defaultBattleTime(LocalTime.now().hour))
+
+        fun splitBattleTime(value: String): Triple<String, String, String> =
+            splitCanonical(normalizeBattleTime(value))
+
+        /** Pasting a time is live input. Never migrate invalid text or substitute the default. */
+        fun parseBattleInput(value: String): Triple<String, String, String>? {
+            val minutes = NanahoCore.parseBattleTime(value)
+            return if (minutes < 0) null else splitCanonical(canonicalText(minutes))
         }
 
-        private val twelveHourFormatter = DateTimeFormatter.ofPattern("hh:mm a", Locale.US)
-        private val twentyFourHourFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
-
-        fun defaultBattleTime(): String {
-            val now = LocalTime.now().plusHours(1).withMinute(0)
-            return formatBattleTime(now)
-        }
-
-        fun splitBattleTime(value: String): Triple<String, String, String> {
-            val normalized = normalizeBattleTime(value)
-            val parts = normalized.split(" ")
+        private fun splitCanonical(value: String): Triple<String, String, String> {
+            val parts = value.split(" ")
             val timeParts = parts[0].split(":")
             return Triple(timeParts[0], timeParts[1], parts[1])
         }
 
         fun composeBattleTime(hour: String, minute: String, meridiem: String): String {
-            val hourValue = hour.toInt()
-            val minuteValue = minute.toInt()
-            val suffix = meridiem.trim().uppercase(Locale.US)
-            require(hourValue in 1..12) { "Battle hour must be between 01 and 12." }
-            require(minuteValue in 0..59) { "Battle minute must be between 00 and 59." }
-            require(suffix == "AM" || suffix == "PM") { "Battle meridiem must be AM or PM." }
-            return String.format(Locale.US, "%02d:%02d %s", hourValue, minuteValue, suffix)
+            val packed = NanahoCore.composeBattleTime(hour, minute, meridiem)
+            require(packed != -1) { "Battle hour must be between 01 and 12." }
+            require(packed != -2) { "Battle minute must be between 00 and 59." }
+            require(packed >= 0) { "Battle meridiem must be AM or PM." }
+            return canonicalText(packed)
         }
 
-        fun hourOptions(): List<String> = (1..12).map { String.format(Locale.US, "%02d", it) }
+        /**
+         * Canonical text of a persisted battle time; text no release accepted
+         * degrades to the default battle time (core-contracts host policy).
+         */
+        fun normalizeBattleTime(value: String): String = migrateBattleTime(value) ?: defaultBattleTime()
 
-        fun minuteOptions(): List<String> = (0..59).map { String.format(Locale.US, "%02d", it) }
-
-        fun meridiemOptions(): List<String> = listOf("AM", "PM")
-
-        fun normalizeBattleTime(value: String): String {
-            return formatBattleTime(parseBattleTime(value))
+        /**
+         * Canonical text for a *persisted* battle time, or null. The core
+         * grammar first; then the 1.2.x parser, verbatim, so every string an
+         * earlier release stored or accepted keeps its wall time after an
+         * upgrade. Migration only: pasted input uses [parseBattleInput].
+         */
+        fun migrateBattleTime(value: String): String? {
+            val packed = NanahoCore.parseBattleTime(value)
+            if (packed >= 0) return canonicalText(packed)
+            val legacy = legacyParseBattleTime(value) ?: return null
+            return canonicalText(legacy.hour * 60 + legacy.minute)
         }
 
-        private fun parseBattleTime(value: String): LocalTime {
+        private val legacyTwelveHour = DateTimeFormatter.ofPattern("hh:mm a", Locale.US)
+        private val legacyTwentyFourHour = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
+
+        /** The 1.2.1 `parseBattleTime`, verbatim (null instead of throwing). */
+        internal fun legacyParseBattleTime(value: String): LocalTime? {
             val trimmed = value.trim().uppercase(Locale.US)
-            val formatters = listOf(twelveHourFormatter, twentyFourHourFormatter)
-            for (formatter in formatters) {
+            for (formatter in listOf(legacyTwelveHour, legacyTwentyFourHour)) {
                 try {
                     return LocalTime.parse(trimmed, formatter)
                 } catch (_: Exception) {
                 }
             }
-            throw IllegalArgumentException("Battle start time must look like 08:00 PM or 20:00")
+            return null
         }
 
-        private fun formatBattleTime(value: LocalTime): String = value.format(twelveHourFormatter)
+        /** Minutes of day of canonical text (callers normalise first). */
+        private fun parseBattleTime(value: String): Int =
+            NanahoCore.parseBattleTime(value).let { if (it >= 0) it else 20 * 60 }
+
+        private fun canonicalText(minutesOfDay: Int): String =
+            requireNotNull(NanahoCore.battleTimeText(minutesOfDay)) { "battle time out of range" }
     }
 }

@@ -15,12 +15,10 @@ import kotlinx.coroutines.flow.StateFlow
  * screen skips publishing while a field is mid-edit and unparseable, so the
  * overlay keeps its last good readout instead of flickering.
  *
- * `null` means "no advanced-mode interaction this process yet"; the service
- * then keeps the offsets carried in the redelivered start Intent
- * ([OverlayService.EXTRA_OFFSETS_MS]), which also covers process restarts
- * (the bus resets, the Intent is re-delivered). Unlike show-ms, the offsets
- * are per-battle state, so the Intent - not a global pref - remains the
- * source of truth at launch; the bus only carries live edits afterwards.
+ * `null` means "no advanced-mode interaction this process yet". The saved
+ * config ([ConfigStore.load], written on every edit) is the source of truth
+ * at every start, process restarts included; the bus only carries live edits
+ * to a running overlay.
  */
 object OverlayOffsetsBus {
     private val _offsets = MutableStateFlow<List<Long>?>(null)

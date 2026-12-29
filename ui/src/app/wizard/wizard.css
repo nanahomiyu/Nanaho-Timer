@@ -1,0 +1,162 @@
+/* The setup wizard's pages (Wizard.tsx), inside the shared guide
+   (src/guide/guide.css). The controls keep the setup screen's own styles
+   (the wizard renders inside .app); this only spaces the pages. */
+
+.guide .wiz-card {
+  padding: 16px 18px;
+}
+.wiz-tz {
+  margin-top: 12px !important;
+}
+.wiz-note {
+  padding: 0 4px;
+}
+.wiz-gap {
+  margin-top: 16px;
+  margin-bottom: 8px;
+}
+.wiz-sub {
+  margin-bottom: -2px;
+}
+
+/* welcome: the four languages, each in its own name and face */
+.wiz-langs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+.wiz-lang {
+  min-height: 46px;
+  padding: 0 36px;
+  font-size: var(--fs-row);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.wiz-lang:lang(zh-Hant) {
+  font-family: "Nanaho UI TC", var(--font-body);
+}
+.wiz-lang:lang(zh-Hans) {
+  font-family: "Nanaho UI SC", var(--font-body);
+}
+.wiz-lang:lang(ja) {
+  font-family: "Nanaho UI JP", var(--font-body);
+}
+
+.guide .theme-seg[data-labelled] {
+  width: min(100%, 340px);
+  grid-auto-columns: minmax(0, 1fr);
+}
+.guide .theme-seg[data-labelled] button {
+  padding-inline: 3px;
+}
+
+@media (max-width: 399px) {
+  /* The tick keeps clear of the longest name. */
+  .wiz-lang {
+    padding: 0 28px 0 8px;
+  }
+  .wiz-lang .picked {
+    right: 6px;
+  }
+  .guide .theme-seg[data-labelled] {
+    height: 58px;
+  }
+  .guide .theme-seg[data-labelled] button {
+    flex-direction: column;
+    gap: 2px;
+    font-size: 12px;
+  }
+}
+
+.guide-body > .stage-slot {
+  min-width: 0;
+  margin-top: 0;
+}
+
+/* what's new */
+.wiz-news {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.guide .wiz-new {
+  padding: 14px 18px;
+}
+.wiz-new .hint {
+  margin-top: 2px;
+}
+.wiz-inline {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+/* sync */
+.wiz-sync {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+.wiz-sync-body {
+  font-size: 14px;
+  color: var(--ink-2);
+}
+
+/* rhythm */
+.guide .wiz-card.cues {
+  margin-top: 0;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+/* done */
+.wiz-summary {
+  margin: 0;
+}
+.wiz-sum-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+}
+.wiz-sum-row + .wiz-sum-row {
+  border-top: 1px solid var(--line);
+}
+.wiz-sum-row dt {
+  flex: none;
+  max-width: 60%;
+}
+.wiz-sum-row dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 14px;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+/* the zone and synced-clock tiles: side by side only when both values fit
+   whole (at 700 px the full synced clock with seconds and centiseconds needs
+   more than 250 px, so stack unless two 310 px tracks fit) */
+.guide .tiles {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+}
+
+@media (max-width: 639.98px) {
+  .guide .wiz-card {
+    padding: 14px 16px;
+  }
+}
+
+/* The face picker in the guide's narrower column: as many 136 px cards as fit
+   (the setup screen's inset rule), phones keep their two. */
+@media (min-width: 600px) {
+  .guide .fonts {
+    grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+  }
+}

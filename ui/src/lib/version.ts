@@ -1,9 +1,7 @@
 /**
- * App version shown next to the product name in the setup header
- * (Windows + web). Single-sourced from ui/package.json, which the
- * release checklist bumps together with pyproject.toml, the Android
- * versionName, and the Apple MARKETING_VERSION.
+ * Read the setup header version from ui/package.json so it always
+ * matches the app package.
  */
-import packageJson from "../../package.json";
+import { version } from "../../package.json";
 
-export const APP_VERSION: string = packageJson.version;
+export const APP_VERSION: string = version;

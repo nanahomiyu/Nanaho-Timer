@@ -1,0 +1,1155 @@
+/* The shared layout sets positions and type sizes inline. Here --u
+   converts one unit of the 1334 x 750 canvas to CSS pixels so the
+   decorations scale with the controls. */
+.pr-play {
+  --focus: white;
+  --us: max(var(--u), 0.5px);
+  --shade:
+    0 var(--us) calc(3 * var(--us)) rgb(4 8 22 / 0.8),
+    0 0 calc(6 * var(--us)) rgb(4 8 22 / 0.55);
+  color-scheme: dark;
+  overflow: hidden;
+  overflow: clip;
+  color: white;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+/* The round's keyboard home (Practice.tsx): focused by code, never a control. */
+.pr-play:focus {
+  outline: none;
+}
+.pr-play :is(p, svg) {
+  margin: 0;
+  display: block;
+}
+/* Its padding also tells the layout the safe-area insets (stage.ts). */
+.pr-fx {
+  pointer-events: none;
+  overflow: hidden;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right)
+    env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.pr-fx i {
+  position: absolute;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+}
+.pr-fx .pr-edge {
+  inset: 0;
+  aspect-ratio: auto;
+  transform: none;
+  background: radial-gradient(
+    ellipse 75% 70% at 50% 50%,
+    transparent 58%,
+    #ffffffd9 100%
+  );
+}
+
+/* ------------------------------------------------ plates and scenery */
+.pr-strip,
+.pr-name,
+.pr-menu,
+.pr-emblem,
+.pr-auto,
+.pr-icon,
+.pr-home-button,
+.pr-score,
+.pr-balance,
+.pr-clock,
+.pr-pill,
+.pr-log,
+.pr-gauge,
+.pr-streak,
+.pr-chat,
+.pr-subtitle,
+.pr-hit-bar,
+.pr-play .pr-call {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.pr-plate {
+  color: white;
+  background: rgb(37 43 67 / 0.8);
+  border-radius: calc(2 * var(--u));
+  box-shadow:
+    inset 0 0 0 1px rgb(155 175 215 / 0.2),
+    inset 0 -1.5px 0 rgb(175 190 230 / 0.22);
+}
+/* Narrow capitals in the UI face. */
+.pr-caps {
+  transform: scaleX(0.72);
+  letter-spacing: 0.03em;
+  color: #eef3ff;
+  text-shadow:
+    0 0 0.05em #eef3ff,
+    0 0 0.22em #b9ccffb8;
+}
+/* The Japanese face in every language: no other subset has these letters. */
+.pr-name {
+  justify-content: flex-start;
+  font-family: "Nanaho UI JP", var(--font-ja);
+}
+.pr-name svg {
+  flex: none;
+  overflow: visible;
+  color: #80c0cd;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  filter: drop-shadow(0 0 calc(2 * var(--us)) rgb(128 192 205 / 0.56));
+}
+.pr-name[data-side="right"] svg {
+  color: #ff8faf;
+  filter: drop-shadow(0 0 calc(2 * var(--us)) rgb(255 143 175 / 0.56));
+}
+.pr-name :is(.pr-name-back, .pr-name-front) {
+  fill: currentColor;
+  stroke: none;
+}
+.pr-name-back {
+  opacity: 0.3;
+}
+.pr-emblem {
+  border-radius: 50%;
+  background: rgb(40 49 72 / 0.86);
+  box-shadow:
+    inset 0 0 0 calc(4 * var(--u)) #171f30,
+    inset 0 0 0 calc(5 * var(--u)) rgb(180 205 235 / 0.28),
+    0 0 calc(4 * var(--u)) rgb(6 9 34 / 0.5);
+}
+.pr-emblem svg {
+  width: 62%;
+  fill: #d9ebff14;
+  stroke: #dbe6f5;
+  stroke-width: 1.4;
+}
+.pr-emblem svg:first-child {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  stroke: #8fa3c4;
+  stroke-width: 1.6;
+}
+.pr-icon {
+  fill: white;
+  filter: drop-shadow(
+      0 calc(0.8 * var(--us)) calc(1.2 * var(--us)) rgb(4 8 22 / 0.55)
+    )
+    drop-shadow(0 0 calc(2.5 * var(--us)) rgb(255 255 255 / 0.35));
+}
+/* Darker behind the chat line, with soft edges on all four sides. */
+.pr-strip {
+  background: rgb(0 0 0 / 0.2);
+  --soft: calc(8 * var(--u));
+  mask:
+    linear-gradient(
+      90deg,
+      transparent,
+      #000 var(--soft) calc(100% - var(--soft)),
+      transparent
+    ),
+    linear-gradient(
+      transparent,
+      #000 var(--soft) calc(100% - var(--soft)),
+      transparent
+    );
+  mask-composite: intersect;
+}
+
+/* The only two things that take a press: HOME (its whole corner) and the
+   cards (cards.css). */
+.pr-home-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.pr-home-button > .pr-plate {
+  position: absolute;
+  display: grid;
+  place-items: center;
+}
+/* The ring goes round the plate, not round the larger press area. */
+:root[data-keys] .pr-home-button:focus {
+  outline: none;
+}
+:root[data-keys] .pr-home-button:focus > .pr-plate {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .pr-home-button:enabled:hover > .pr-plate {
+    background-color: rgb(52 60 92 / 0.86);
+  }
+}
+
+/* ------------------------------------------------------- the top row */
+/* No outline: four soft glows in the side's colour, slanted by a transform. */
+.pr-score {
+  --glow: #2b93b8;
+  justify-content: flex-start;
+  padding-left: calc(2 * var(--u));
+  transform: skewX(-12deg);
+  text-shadow:
+    0 0 calc(1.2 * var(--us)) var(--glow),
+    0 0 calc(1.6 * var(--us)) var(--glow),
+    0 0 calc(2.6 * var(--us)) var(--glow),
+    0 0 calc(5 * var(--us)) var(--glow);
+}
+.pr-score[data-side="right"] {
+  --glow: #e0407f;
+  justify-content: flex-end;
+  padding: 0 calc(4 * var(--u)) 0 0;
+}
+.pr-clock {
+  padding-left: 0.1em;
+  letter-spacing: 0.1em;
+  text-shadow: var(--shade);
+}
+/* The red digits lie on the white ones and only fade. */
+.pr-clock > span {
+  position: absolute;
+  color: #f47583;
+  text-shadow: none;
+  animation: pr-red 780ms linear infinite;
+}
+@keyframes pr-red {
+  0%,
+  47.44%,
+  100% {
+    opacity: 0;
+  }
+  19.23%,
+  28.2% {
+    opacity: 1;
+  }
+}
+.pr-tube {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 99px;
+  background: #000;
+}
+.pr-balance span {
+  position: absolute;
+  inset: 0;
+}
+.pr-balance > span,
+.pr-tube > span {
+  transform: translateX(calc(100% * var(--share)));
+}
+.practice:not([data-reduced]) :is(.pr-balance > span, .pr-tube > span) {
+  transition: transform 470ms cubic-bezier(0.65, 0, 0.35, 1) 500ms;
+}
+.pr-tube i {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(
+      rgb(255 255 255 / 0.3),
+      rgb(255 255 255 / 0.14) 10%,
+      transparent 32% 68%,
+      rgb(255 255 255 / 0.12) 90%,
+      rgb(255 255 255 / 0.26)
+    ),
+    linear-gradient(
+      90deg,
+      #ff64e7,
+      #f52fac calc(16 * var(--u)),
+      #e12e70 calc(85 * var(--u)),
+      #d82d68
+    );
+}
+/* Half a pixel over the seam, so no dark line shows through. */
+.pr-tube i:first-child {
+  inset: 0 calc(100% - 0.5px) 0 -100%;
+  background:
+    linear-gradient(
+      rgb(255 255 255 / 0.42),
+      rgb(255 255 255 / 0.2) 10%,
+      transparent 32% 68%,
+      rgb(255 255 255 / 0.16) 90%,
+      rgb(255 255 255 / 0.34)
+    ),
+    linear-gradient(
+      90deg,
+      #128ac9,
+      #1193da calc(100% - 130 * var(--u)),
+      #11b7e8 calc(100% - 60 * var(--u)),
+      #18effa
+    );
+}
+.pr-seam b {
+  position: absolute;
+  background: #ffc4f0;
+}
+.pr-seam b[data-side="left"] {
+  background: #b8fbff;
+}
+.pr-seam::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 calc(-30 * var(--u));
+  width: calc(60 * var(--u));
+  background: linear-gradient(90deg, transparent, white 50%, transparent);
+  opacity: 0;
+}
+/* With the bar, half a second after the figure. The sparks drift away from
+   the seam and come back out of it: they end where they started. */
+.practice:not([data-reduced]) .pr-seam:not([data-still])::before {
+  animation: pr-seam 1000ms linear 500ms;
+}
+.practice:not([data-reduced]) .pr-seam:not([data-still]) b {
+  --way: calc(15 * var(--u));
+  animation: pr-drift 1000ms linear 500ms;
+}
+.practice:not([data-reduced]) .pr-seam b[data-side="left"] {
+  --way: calc(-15 * var(--u));
+}
+@keyframes pr-seam {
+  16.7% {
+    opacity: 1;
+  }
+}
+@keyframes pr-drift {
+  50% {
+    transform: translateX(var(--way));
+    opacity: 0;
+  }
+  50.01% {
+    transform: translateX(calc(-1 * var(--way)));
+    opacity: 0;
+  }
+}
+.pr-balance > span > svg {
+  position: absolute;
+  top: calc(-8 * var(--u));
+  left: calc(-9.5 * var(--u));
+  width: calc(19 * var(--u));
+  overflow: visible;
+  fill: rgb(36 65 75 / 0.8);
+  stroke: white;
+  stroke-width: 2.2;
+  filter: drop-shadow(0 0 calc(2 * var(--us)) rgb(255 255 255 / 0.55));
+}
+.pr-pill {
+  gap: 0.55em;
+  color: #c3cdf2;
+  background: rgb(46 58 112 / 0.86);
+  border-radius: 99px;
+  box-shadow: inset 0 0 0 1px rgb(150 170 220 / 0.35);
+}
+.pr-pill b {
+  color: white;
+  letter-spacing: 0.02em;
+}
+.pr-log {
+  justify-content: flex-end;
+  gap: 4px;
+}
+.pr-log span {
+  padding: 0.3em 0.5em;
+  color: var(--tone);
+}
+.pr-announce {
+  position: absolute;
+  clip-path: inset(100%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+/* ------------------------------------------------------ centre stage */
+/* The panel: two round corners, a light edge with its glow, a teal
+   lip under it, a hatched tab. --c is one unit of a panel 142 tall. */
+.pr-call {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(2 * var(--c));
+  color: #ffea9f;
+  font-size: max(12px, calc(21 * var(--c)));
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.18em;
+  background: rgb(38 48 92 / 0.93);
+  border-radius: 0 calc(21 * var(--c)) 0 calc(21 * var(--c));
+  box-shadow:
+    inset 0 0 0 max(1.2px, calc(2 * var(--c))) #90b4f3,
+    inset 0 0 calc(11 * var(--c)) calc(2.5 * var(--c)) rgb(104 140 214 / 0.7),
+    0 max(2px, calc(4.5 * var(--c))) 0 rgb(88 170 170 / 0.8),
+    0 calc(4 * var(--c)) calc(18 * var(--c)) rgb(6 10 30 / 0.45);
+}
+.pr-call::before,
+.pr-home-box::before {
+  --tab: max(var(--c), 0.47px);
+  content: "";
+  position: absolute;
+  top: calc(2 * var(--c));
+  left: calc(2 * var(--c));
+  width: calc(30 * var(--tab));
+  height: calc(8.5 * var(--tab));
+  background: repeating-linear-gradient(
+    -45deg,
+    #7fa4ea 0 max(1px, calc(3 * var(--tab))),
+    #b4cbf8 0 max(1.6px, calc(4 * var(--tab)))
+  );
+}
+.pr-call span {
+  margin-right: -0.18em;
+}
+.pr-call b {
+  color: white;
+  font-size: calc(84 * var(--c));
+  line-height: 0.86;
+  letter-spacing: 0;
+}
+.pr-play .pr-call {
+  position: absolute;
+  pointer-events: none;
+  animation: pr-call-in var(--call-time) ease-out both;
+}
+@keyframes pr-call-in {
+  from {
+    opacity: 0;
+    transform: translateY(6%);
+  }
+  8%,
+  87% {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-6%);
+  }
+}
+.practice[data-reduced] .pr-play .pr-call {
+  animation: none;
+}
+/* Else their words show through behind the HOME box's own. */
+.pr-cues,
+.pr-banner,
+.pr-words {
+  transition: opacity 250ms cubic-bezier(0.3333, 0.6667, 0.6667, 1);
+}
+.pr-play[data-asking] :is(.pr-cues, .pr-banner, .pr-words, .pr-hint) {
+  opacity: 0;
+}
+.practice[data-reduced] :is(.pr-cues, .pr-banner, .pr-words) {
+  transition-duration: 120ms;
+}
+.pr-subtitle {
+  pointer-events: none;
+}
+.pr-subtitle p {
+  max-width: 100%;
+  padding: 0.35em 1em;
+  color: white;
+  background: rgb(7 13 28 / 0.72);
+  border-radius: 12px;
+  font-size: max(12px, calc(17 * var(--u)));
+  font-weight: 700;
+  line-height: 1.35;
+  text-align: center;
+  text-wrap: balance;
+  white-space: normal;
+}
+.pr-hit-bar {
+  gap: 0.8em;
+  padding: 0 1em;
+  color: #92e6ff;
+  font-weight: 700;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgb(6 17 40 / 0.62) 8% 92%,
+    transparent
+  );
+  pointer-events: none;
+}
+.pr-hit-bar > span:last-child {
+  color: #ffa3c8;
+}
+.pr-errors {
+  position: relative;
+  flex: 1;
+  height: 30%;
+  background: linear-gradient(90deg, #68cdff73, #ffffff2b 50%, #ff89bb73);
+  border-radius: 2px;
+}
+.pr-errors::before,
+.pr-errors span,
+.pr-errors i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.pr-errors::before {
+  content: "";
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  background: white;
+}
+.pr-errors span {
+  background: #50cfff8a;
+}
+.pr-errors i {
+  width: 3px;
+  top: -3px;
+  bottom: -3px;
+  border-radius: 2px;
+  background: var(--tone);
+  box-shadow: 0 0 0 1px #0a1224;
+  animation: pr-error 6s linear forwards;
+}
+.pr-errors i:last-child::after {
+  content: "";
+  position: absolute;
+  top: -2px;
+  left: 50%;
+  transform: translateX(-50%) rotate(45deg);
+  width: 6px;
+  height: 6px;
+  background: var(--tone);
+  box-shadow: 0 0 0 1px #0a1224;
+}
+@keyframes pr-error {
+  0%,
+  35% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+.pr-banner {
+  position: absolute;
+  top: 49%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  /* Sized to its text (--ems from Play), including the 1.17 entry scale,
+     with 16 px clear on each side: タイムアップ fits a 320 px phone. */
+  font-size: min(
+    clamp(44px, min(16vh, 20vw), 128px),
+    calc((100vw - 32px) / (var(--ems, 1) * 1.17))
+  );
+  /* The banner sits on the court's bright middle (49 % of the height), clear
+     of the darkening. A deep ink with a pale halo reads at 7.7:1 or more on
+     every part of that band at any aspect (same ink on every host). */
+  color: #211642;
+  font-weight: 700;
+  text-shadow:
+    0 0 14px #f5eaffb3,
+    0 1px 2px #f5eaff80;
+}
+.pr-banner span {
+  display: block;
+  animation: pr-count 0.9s ease-out both;
+}
+@keyframes pr-count {
+  from {
+    opacity: 0.6;
+    transform: scale(1.17);
+  }
+  28%,
+  82% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+  }
+}
+/* After a tap: the judgement word in its tone at 0.4 of the countdown's size,
+   the offset under it. In 90 ms, held, out by 700 ms: at least four frames of
+   a 10 fps world. */
+.pr-words {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.pr-word {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: max-content;
+  max-width: 86vw;
+  transform: translate(-50%, -50%);
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 0.22em 0.6em 0.3em;
+  border-radius: 0.45em;
+  background: #0c122bd9;
+  box-shadow: 0 4px 14px #0912274d;
+  text-align: center;
+  line-height: 1.1;
+  white-space: normal;
+  font-size: max(22px, calc(min(clamp(44px, min(16vh, 20vw), 128px)) * 0.4));
+  animation: pr-word 700ms ease-out both;
+}
+/* A stray tap or a late expiry can share a frame with the next call. */
+.pr-word[data-beside] {
+  max-width: 32vw;
+  font-size: clamp(13px, 3.7vh, 26px);
+}
+.pr-word b {
+  color: var(--tone);
+  font-weight: 700;
+}
+.pr-word span {
+  color: white;
+  font-size: max(13px, 0.5em);
+  font-weight: 700;
+}
+@keyframes pr-word {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) translateY(10px) scale(0.92);
+  }
+  13% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.06);
+  }
+  23% {
+    transform: translate(-50%, -50%) scale(1);
+  }
+  74% {
+    opacity: 1;
+    transform: translate(-50%, -50%);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, -50%) translateY(-8px);
+  }
+}
+
+/* --------------------------------------------------- beside the hand */
+.pr-gauge {
+  flex-direction: column;
+  gap: calc(4 * var(--u));
+  border-radius: 50%;
+  background: rgb(44 53 74 / 0.84);
+  box-shadow: 0 0 calc(5 * var(--u)) rgb(6 9 34 / 0.45);
+}
+/* From noon, filling counterclockwise. */
+.pr-gauge svg {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg) scaleY(-1);
+  fill: none;
+  stroke: rgb(140 165 190 / 0.2);
+  stroke-width: 10;
+}
+.pr-gauge circle + circle {
+  stroke: #0bc2f0;
+  stroke-width: 4.8;
+}
+.pr-gauge b {
+  font-weight: 400;
+}
+.pr-gauge[data-wide] b {
+  font-size: 0.8em;
+}
+/* White on the pale court: a haze without an edge behind it. */
+.pr-streak {
+  border-radius: 50%;
+  background: radial-gradient(
+    rgb(10 16 38 / 0.46) 20%,
+    rgb(10 16 38 / 0.34) 48%,
+    transparent 71%
+  );
+  text-shadow:
+    0 0 calc(1.5 * var(--us)) rgb(6 11 30 / 0.8),
+    0 0 calc(4 * var(--us)) rgb(6 11 30 / 0.5);
+}
+.pr-streak b {
+  font-weight: 400;
+}
+.pr-streak svg {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+  fill: none;
+  stroke: white;
+  stroke-width: 2.6;
+}
+.pr-streak circle:first-child {
+  stroke: #ffffff80;
+  stroke-width: 1.4;
+}
+/* Its size said outright: WebKit does not take it from the inset. */
+.pr-streak .pr-swap {
+  inset: 25% auto auto 25%;
+  width: 50%;
+  height: 50%;
+  transform: none;
+  stroke-width: 3;
+}
+.pr-chat {
+  justify-content: flex-start;
+  color: #c4d1d9;
+  text-shadow: var(--shade);
+}
+.pr-chat p {
+  display: flex;
+  gap: 0.6em;
+  animation: pr-said 250ms cubic-bezier(0.3333, 0.6667, 0.6667, 1);
+}
+.pr-chat b {
+  color: #4cd6f6;
+  font-weight: 400;
+}
+@keyframes pr-said {
+  from {
+    opacity: 0;
+    transform: translateY(calc(10 * var(--u)));
+  }
+}
+.practice[data-reduced] .pr-chat p {
+  animation: none;
+}
+
+/* A ring burst from the tapped card in its element's colour: two strokes
+   (one grey stroke on a miss), a white glint on Perfect only. */
+.pr-burst {
+  --ring: #becbe6;
+  position: absolute;
+  top: 50%;
+  left: calc(var(--pitch) * var(--i) + var(--d) / 2);
+  width: var(--d);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.pr-burst[data-element="fire"] {
+  --ring: #ff786d;
+}
+.pr-burst[data-element="wind"] {
+  --ring: #55f0b2;
+}
+.pr-burst[data-element="water"] {
+  --ring: #62c8ff;
+}
+.pr-burst[data-tone="3"],
+.pr-burst[data-tone="4"],
+.pr-burst[data-tone="5"] {
+  --ring: #becbe6;
+}
+.pr-burst i,
+.pr-burst b {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+}
+.pr-burst i {
+  border: 3px solid var(--ring);
+  box-shadow: 0 0 10px var(--ring);
+  animation: pr-ring 420ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+.pr-burst i + i {
+  border-width: 2px;
+  animation: pr-ring2 480ms 70ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+.pr-burst[data-tone="3"] i,
+.pr-burst[data-tone="4"] i,
+.pr-burst[data-tone="5"] i {
+  border-width: 2px;
+  box-shadow: none;
+  animation: pr-ring-miss 320ms ease-out both;
+}
+.pr-burst b {
+  background: radial-gradient(
+    closest-side,
+    white 30%,
+    #fffbe8b0 55%,
+    transparent
+  );
+  animation: pr-glint 260ms ease-out both;
+}
+@keyframes pr-ring {
+  from {
+    opacity: 0.95;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.9);
+  }
+}
+@keyframes pr-ring2 {
+  from {
+    opacity: 0.8;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(2.4);
+  }
+}
+@keyframes pr-ring-miss {
+  from {
+    opacity: 0.7;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+}
+@keyframes pr-glint {
+  from {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  35% {
+    opacity: 0.95;
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+}
+
+/* The scene comes up in place under the countdown: the top row, the ring and
+   the side buttons, then the cards one after another (cards.css). The clock and
+   the bottom row are there from the start. */
+.practice:not([data-reduced])
+  :is(
+    .pr-top-row,
+    .pr-home-button,
+    .pr-score,
+    .pr-balance,
+    .pr-pill,
+    .pr-gauge,
+    .pr-emblem,
+    .pr-streak
+  ) {
+  animation: pr-fade 500ms cubic-bezier(0.3333, 0.6667, 0.6667, 1) backwards;
+}
+
+/* --------------------------------------------------- the player's timer */
+/* It may cover anything, as the real overlay does over the game: it is the
+   thing being trained. A tap on it over HOME presses HOME (Play.tsx). */
+.pr-travel {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  pointer-events: none;
+}
+.pr-timer {
+  position: absolute;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+  line-height: 0;
+}
+.pr-timer:active {
+  cursor: grabbing;
+}
+.pr-timer .ts {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+.pr-hint {
+  position: absolute;
+  top: calc(100% + 9px);
+  padding: 7px 11px;
+  width: max-content;
+  color: white;
+  background: #2453bf;
+  box-shadow: 0 4px 12px #080b262b;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: normal;
+  pointer-events: none;
+  transition: opacity 240ms ease-out;
+}
+.pr-hint[data-gone] {
+  opacity: 0;
+}
+@media (max-height: 460px) {
+  .pr-hint {
+    padding: 5px 7px;
+    font-size: 12px;
+  }
+}
+
+/* ------------------------------------------------------ the HOME box */
+/* The timer sits above the darkened stage and below the dialog buttons.
+   Keep the backdrop and box in separate stacking layers so the timer
+   fits between them. Cap the unit at 1.1 to limit growth on wide screens. */
+.pr-home {
+  --c: min(var(--u), 1.1px);
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  color: white;
+}
+.pr-home::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  background: rgb(0 0 0 / 0.4);
+  animation: pr-fade 250ms cubic-bezier(0.3333, 0.6667, 0.6667, 1);
+}
+.pr-home-box {
+  --line: max(calc(39 * var(--c)), 17px, 1.35em);
+  --tall: max(calc(49 * var(--c)), 32px, 1.6em);
+  --area: max(48px, var(--tall));
+  --edge: max(1px, calc(2 * var(--c)));
+  position: relative;
+  z-index: 3;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(100% - 24px, max(calc(660 * var(--c)), min(18.75rem, 390px)));
+  min-height: calc(251 * var(--c));
+  max-height: calc(100% - 16px);
+  overflow: hidden auto;
+  padding: max(calc(44 * var(--c) - var(--line) / 2), 8px)
+    max(calc(28 * var(--c)), 10px) 0;
+  outline: none;
+  font-size: max(calc(18 * var(--c)), 0.75rem);
+  font-weight: 400;
+  line-height: 1.2;
+  text-align: center;
+  white-space: normal;
+  background: rgb(76 91 130 / 0.97);
+  border-radius: 0 max(10px, calc(21 * var(--c))) 0
+    max(10px, calc(21 * var(--c)));
+  box-shadow:
+    inset 0 0 0 var(--edge) #90b4f3,
+    inset 0 0 max(6px, calc(11 * var(--c))) max(1.2px, calc(2.5 * var(--c)))
+      rgb(104 140 214 / 0.75),
+    0 max(2px, calc(4.5 * var(--c))) 0 rgb(88 170 170 / 0.75);
+  animation: pr-unfold 250ms cubic-bezier(0.3333, 0.6667, 0.6667, 1);
+}
+.pr-home-box p {
+  margin: 0;
+  color: white;
+  font: inherit;
+  line-height: var(--line);
+  text-wrap: balance;
+  line-break: strict;
+  word-break: auto-phrase;
+}
+@keyframes pr-unfold {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes pr-fold {
+  to {
+    transform: scaleY(0);
+  }
+}
+@keyframes pr-gone {
+  to {
+    opacity: 0;
+  }
+}
+.pr-home[data-state="closed"] {
+  pointer-events: none;
+  /* What keeps the layer until its ground and its box are gone. */
+  animation: pr-stay 250ms;
+}
+.pr-home[data-state="closed"]::before {
+  animation: pr-gone 250ms cubic-bezier(0.3333, 0.6667, 0.6667, 1) forwards;
+}
+.pr-home-box[data-state="closed"] {
+  animation: pr-fold 250ms cubic-bezier(0.3333, 0.6667, 0.6667, 1) forwards;
+}
+.practice[data-reduced] .pr-home,
+.practice[data-reduced] .pr-home::before {
+  animation-duration: 120ms;
+}
+.practice[data-reduced] .pr-home-box {
+  animation: none;
+}
+/* It fades with the ground it lies on. */
+.practice[data-reduced] .pr-home-box[data-state="closed"] {
+  animation: pr-gone 120ms cubic-bezier(0.3333, 0.6667, 0.6667, 1) forwards;
+}
+@keyframes pr-stay {
+  to {
+    visibility: visible;
+  }
+}
+/* Two equal buttons; one above the other when the longer label needs it. */
+.pr-answers {
+  flex: none;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: max(18px, calc(52 * var(--c)));
+  max-width: 100%;
+  margin-top: auto;
+  padding-top: 6px;
+}
+.pr-answers button {
+  position: relative;
+  box-sizing: border-box;
+  height: var(--tall);
+  min-width: max(90px, calc(148 * var(--c)));
+  padding: 0 max(10px, calc(14 * var(--c)));
+  border: 0;
+  border-radius: 0;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+/* Extend the 48 px hit area upward so the artwork can stay near the bottom. */
+.pr-answers button::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -2px;
+  height: var(--area);
+}
+.pr-answers[data-stack] {
+  grid-template-columns: 1fr;
+  gap: max(10px, calc(var(--area) - var(--tall) + 2px));
+  padding-top: 14px;
+}
+.pr-answers[data-stack] button::after {
+  top: calc((var(--tall) - var(--area)) / 2);
+  bottom: auto;
+}
+.pr-answers[data-stack] + .pr-quit {
+  margin-top: max(2px, calc((var(--area) - var(--tall)) / 2 + 1px));
+}
+.pr-keep {
+  color: #3f3e4d;
+  background: white;
+  box-shadow: inset calc(-1 * var(--edge)) calc(-1 * var(--edge)) 1px #c3cfe4;
+}
+.pr-end {
+  color: white;
+  background: repeating-linear-gradient(#4a5284 0 2px, #4c5488 2px 4px);
+  box-shadow:
+    inset 0 0 0 var(--edge) #5049a4,
+    1px 1px 0 #8c91ca;
+}
+.pr-answers button:active {
+  filter: brightness(0.92);
+}
+.pr-quit {
+  flex: none;
+  height: max(48px, calc(62 * var(--c)));
+  margin: 2px 0 0;
+  padding: 0 16px;
+  border: 0;
+  background: none;
+  color: #f4f7ff;
+  font: inherit;
+  font-size: max(calc(17 * var(--c)), 0.75rem);
+  text-decoration: underline;
+  text-decoration-thickness: max(1px, calc(1.2 * var(--c)));
+  text-decoration-skip-ink: none;
+  text-underline-offset: 0.4em;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+@media (hover: hover) and (pointer: fine) {
+  .pr-quit:hover {
+    color: white;
+    text-decoration-thickness: 2px;
+  }
+}
+.pr-quit:active {
+  color: white;
+  background: rgb(255 255 255 / 0.1);
+}
+:root[data-keys] .pr-quit:focus {
+  outline-offset: -6px;
+}
+@media (forced-colors: active) {
+  /* global.css rings whatever has the focus; here too the plate has it. */
+  .pr-home-button:focus-visible {
+    outline: none !important;
+  }
+  .pr-home-button:focus-visible > .pr-plate {
+    outline: 2px solid Highlight !important;
+    outline-offset: 2px;
+  }
+  :is(.pr-home-box, .pr-answers button, .pr-plate, .pr-pill, .pr-call) {
+    border: 1px solid;
+  }
+  /* The figure's own backing would cover half of the word over it. */
+  .pr-call :is(span, b) {
+    forced-color-adjust: none;
+    color: CanvasText;
+  }
+  :is(.pr-tube, .pr-errors, .pr-gauge) {
+    outline: 2px solid CanvasText;
+    background: Canvas;
+  }
+  .pr-tube i:first-child,
+  .pr-errors span {
+    background: Highlight;
+  }
+  .pr-tube i,
+  .pr-streak {
+    background: Canvas;
+  }
+  .pr-streak svg {
+    stroke: CanvasText;
+  }
+  .pr-errors::before,
+  .pr-errors i,
+  .pr-errors i:last-child::after {
+    background: CanvasText;
+  }
+}
+
+/* -------------------------------------------------- reduced motion */
+.practice[data-reduced] .pr-banner span {
+  animation: pr-fade 0.12s linear;
+}
+/* The word and one ring fade in place: nothing scales, no glint. */
+.practice[data-reduced] .pr-word {
+  animation: pr-word-still 700ms linear both;
+}
+@keyframes pr-word-still {
+  from {
+    opacity: 0;
+  }
+  12%,
+  74% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+.practice[data-reduced] .pr-burst i {
+  animation: pr-word-still 420ms linear both;
+}
+.practice[data-reduced] :is(.pr-burst i + i, .pr-burst b) {
+  display: none;
+}

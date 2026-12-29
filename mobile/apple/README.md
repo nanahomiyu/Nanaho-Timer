@@ -10,19 +10,21 @@ source tree and one `project.yml`:
 
 Current status:
 
-- built against the **iOS 26 / macOS 26 SDKs**, so one binary per platform
-  runs iOS 16 to 26 and macOS 13 to 26. OS 26 gets real **Liquid Glass**
+- built with Xcode 26 or newer against the 26+ SDKs, so one binary per
+  platform runs iOS 16+ and macOS 13+. OS 26+ gets real **Liquid Glass**
   (`.glassEffect`); older releases fall back to frosted
-  `.ultraThinMaterial`. `AdaptiveGlass.swift` is the single home of the
-  `#available(iOS 26, *)` glass-vs-material branch.
+  `.ultraThinMaterial`. The `#available(iOS 26, macOS 26, *)`
+  glass-vs-material branch lives only in `AdaptiveGlass.swift`.
 - the live timer surface differs per platform: iOS floats the timer over the
   game with **Picture in Picture**, while macOS uses an always-on-top
   floating overlay panel (`macOS/MacOverlayController.swift`) with its own
   size slider.
 - **Sync Region** override (`SyncRegion.swift`) for VPN / travel cases,
   mirroring Windows and Android
-- local development requires a Mac with Xcode 26
-- GitHub Actions builds both apps on the `macos-26` runner
+- local development requires a Mac with Xcode 26 or newer, XcodeGen and
+  Rust (rustup) for the shared timer core
+- a manual GitHub Actions workflow builds both apps on the `macos-26`
+  runner, no Mac needed
 
 If you want to work on the Apple app locally:
 
@@ -30,17 +32,18 @@ If you want to work on the Apple app locally:
 cd mobile/apple
 # Inter-Bold.ttf and the AppIcon set ship pre-baked in AllBTimer/Fonts
 # and AllBTimer/Assets.xcassets, so no fetch step is required here.
+../../core/scripts/build_xcframework.sh   # Rust core -> core/out/apple
 xcodegen generate
 open NanahoTimer.xcodeproj
 ```
 
-If you want CI-built packages from Windows, run the **Build iOS & macOS** workflow
+Without a Mac, run the **Build iOS & macOS** workflow
 ([`.github/workflows/apple-build.yml`](../../.github/workflows/apple-build.yml))
-and download either artifact:
+in your fork and download either artifact:
 
 - `NanahoTimer-ios-sideload-ipa` - unsigned sideloadable `.ipa` for AltStore
   or Sideloadly
-- `NanahoTimer-macos-app` - zipped unsigned `.app`
+- `NanahoTimer-macos-app` - zipped ad-hoc signed `.app`
 
 Related docs:
 

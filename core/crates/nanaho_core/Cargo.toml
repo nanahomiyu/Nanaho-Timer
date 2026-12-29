@@ -1,0 +1,17 @@
+[package]
+name = "nanaho_core"
+description = "Nanaho Timer shared timer rules (sans-IO, no clock reads, no tz database)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[dev-dependencies]
+# float_roundtrip: the calibration vectors pin values one ulp from a half step.
+serde_json = { version = "=1.0.157", features = ["float_roundtrip"] }
+
+[lints]
+workspace = true

@@ -1,0 +1,580 @@
+/*
+ * Live timer surfaces (TimerSurfaceView.tsx): the floating overlay
+ * and the setup preview. Theme-independent:
+ * they float over the game.
+ *
+ * Custom properties (timer/look.ts lookVars): --tf face, --tc digits, --tco
+ * colons, --toc offsets, --ttag tags, --tg ground (with its effective
+ * alpha), --tg-opaque, --tacc cue accent, --thalo outline; --ts main size.
+ * Ink box (timer/timerMetrics.ts, TimerSurface): --ink-t / --ink-b digit ink
+ * above / below the baseline, --ink-l / --ink-r side bearings, --colon-dy,
+ * all in em; --bl / --lh the measured baseline and line height of a 1 em
+ * line (em).
+ *
+ * No transitions and no CSS animations in here on purpose: the frame loop
+ * changes digit text only; the cue layer's Web Animations change the cue
+ * elements' opacity / transform only.
+ */
+.ts {
+  --tc: var(--t-digits);
+  --tco: var(--t-colon);
+  --toc: var(--t-offset);
+  --ttag: var(--t-label);
+  --tg: var(--t-ground);
+  --tacc: var(--t-accent-dark);
+  /* until measured: Inter on its hhea metrics */
+  --bl: 0.864;
+  --lh: 1;
+  --ink-t: 0.738;
+  --ink-b: 0.011;
+  --ink-l: 0.03;
+  --ink-r: 0.03;
+  /* the even margin around the ink (the compact rule: as little empty
+     space as reads well) */
+  --pad-y: 0.2em;
+  --pad-x: 0.26em;
+  /* the offset rail under the digits: font size and the gap above it, as
+     fractions of the rail's own em (the cue lane reads both) */
+  --rail-fs: 0.48;
+  --rail-gap: 0.36;
+  position: relative;
+  display: inline-block;
+  box-sizing: border-box;
+  /* --room-*: what an aid needs at least (TimerSurface) */
+  padding: max(var(--pad-y), var(--room-t, 0px))
+    max(var(--pad-x), var(--room-r, 0px)) max(var(--pad-y), var(--room-b, 0px))
+    max(var(--pad-x), var(--room-l, 0px));
+  font-family: var(--tf, var(--font-timer));
+  font-size: var(--ts, 34px);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0;
+  /* never the figures of the page around it: the tags' width, and with it the
+     box's, is the same on every surface */
+  font-variant-numeric: normal;
+  font-feature-settings: normal;
+  color: var(--tc);
+  background: var(--tg);
+  white-space: nowrap;
+  user-select: none;
+  -webkit-user-select: none;
+  contain: layout paint style;
+}
+.ts[data-see-through] {
+  border-radius: 0.22em;
+}
+/* The proportional faces carry tabular figures as a feature; the monos are
+   tabular already (and some draw odd glyphs with tnum on). */
+.ts[data-font="inter"],
+.ts[data-font="flex"] {
+  font-feature-settings: "tnum";
+}
+
+.ts-in {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+.ts[data-layout="sides"] .ts-in {
+  flex-direction: row;
+  align-items: center;
+  column-gap: 0.4em;
+}
+.ts-core {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+.ts-row {
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+}
+.ts-main {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  /* the line box trimmed to the digits' ink: top to the tallest digit,
+     bottom to the lowest, sides to the side bearings */
+  margin: calc((var(--ink-t) - var(--bl)) * 1em) calc(var(--ink-r) * -1em)
+    calc((var(--bl) + var(--ink-b) - var(--lh)) * 1em) calc(var(--ink-l) * -1em);
+}
+/* baseline probe: a zero-size flex item sits with its bottom edge on the
+   baseline */
+.ts-bl {
+  display: block;
+  width: 0;
+  height: 0;
+}
+.ts-c {
+  color: var(--tco);
+  font-size: 0.9em;
+  margin: 0 0.06em;
+  /* ink centre on the digits' ink centre, per face */
+  transform: translateY(var(--colon-dy, -0.04em));
+}
+/* Monospaced faces draw the colon in a full digit cell: tuck it so
+   MM:SS:CC still reads as one number (the look editor's samples too). */
+[data-font="b612"] .ts-c {
+  margin: 0 -0.3em 0 0;
+}
+[data-font="overpass"] .ts-c,
+[data-font="jetbrains"] .ts-c,
+[data-font="atkinson"] .ts-c {
+  margin: 0 -0.12em;
+}
+
+/* offsets: a rail under the digits (up to three per line) or two columns */
+.ts-offs {
+  display: grid;
+  grid-template-columns: repeat(var(--rail-cols, 2), auto);
+  justify-content: space-between;
+  column-gap: 0.9em;
+  row-gap: 0.36em;
+  margin-top: calc(var(--rail-gap) * 1em);
+  padding: 0 0.08em;
+  font-size: calc(var(--rail-fs) * 1em);
+  color: var(--toc);
+}
+.ts[data-n="1"] .ts-offs {
+  justify-content: center;
+}
+.ts-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.36em;
+  font-size: 0.46em;
+  color: var(--toc);
+}
+.ts-col[data-side="l"] {
+  align-items: flex-end;
+}
+.ts-o {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.24em;
+  /* trimmed to the digits' ink like the main line (same face) */
+  margin: calc((var(--ink-t) - var(--bl)) * 1em) 0
+    calc((var(--bl) + var(--ink-b) - var(--lh)) * 1em);
+}
+.ts-tag {
+  font-family: var(--font-body);
+  font-size: max(9px, 0.62em);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--ttag);
+}
+
+/* outline below 45 % background opacity (core rule): a halo keeps the
+   digits legible over the game */
+.ts[data-halo] .ts-in {
+  text-shadow:
+    0 0 1px var(--thalo),
+    0 0 3px var(--thalo);
+}
+
+/* ---------------------------------------------------- rhythm aids */
+/* Every cue element lives in one out-of-flow layer (TimerSurface). The
+   gutter widens the surface's left padding; the note lane pads `.ts-core`
+   directly below (or above) the digits so the vertical order is always
+   digits, note highway, offsets (side-column offsets stay beside); and
+   what reaches further (a large approach circle, the brackets' way in)
+   widens `.ts`'s own padding (--room-*).
+   Positions come from layout px custom properties TimerSurface measures
+   after a layout change (--row-* the digit ink row, --ss-* the seconds
+   digits, --gw-* the gutter columns, ...);
+   colours and sizes from the rhythm config (--c-*, --*-k, --*-op).
+   Cue elements rest invisible (opacity 0); the cue layer's Web Animations
+   (timer/cueLayer.ts) drive their opacity and transform on the compositor. */
+.ts[data-gutter] {
+  padding-left: max(
+    var(--pad-x) + var(--gut-w, 0.72em) + var(--gut-gap, 0.12em),
+    var(--room-l, 0px)
+  );
+}
+.ts[data-layout="below"][data-lane="below"] .ts-core {
+  padding-bottom: calc(var(--lane-h, 0.34em) + 0.14em);
+}
+.ts[data-layout="below"][data-lane="above"] .ts-core {
+  padding-top: calc(var(--lane-h, 0.34em) + 0.14em);
+}
+.cue-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.cue-layer i {
+  position: absolute;
+  display: block;
+  box-sizing: border-box;
+}
+/* gutter: beat pulse column outermost, bounce column next to the digits;
+   they share the contact instant and nothing else */
+.cue-gut {
+  position: absolute;
+  /* beside the digits, however wide the padding */
+  left: max(
+    var(--pad-x),
+    var(--room-l, 0px) - var(--gut-w, 0.72em) - var(--gut-gap, 0.12em)
+  );
+  top: var(--row-t, 0);
+  height: var(--row-h, 1em);
+  width: var(--gut-w, 0.72em);
+  display: flex;
+  column-gap: var(--col-gap, 0);
+}
+.cue-col {
+  position: relative;
+  height: 100%;
+}
+.cue-col[data-col="pulse"] {
+  width: var(--gw-p);
+}
+.cue-col[data-col="bounce"] {
+  width: var(--gw-b);
+}
+.cue-floor,
+.cue-ftint,
+.cue-fflash {
+  left: 8%;
+  right: 8%;
+  height: var(--lw);
+  top: calc(var(--floor-y) - var(--lw) / 2);
+  border-radius: var(--lw);
+  background: var(--c-bo);
+}
+.cue-floor {
+  opacity: calc(var(--bo-op, 1) * 0.55);
+}
+.cue-ftint {
+  background: var(--c-acc);
+  opacity: 0;
+}
+.cue-fflash {
+  height: calc(var(--lw) * 2.2);
+  top: calc(var(--floor-y) - var(--lw) * 1.1);
+  opacity: 0;
+}
+.cue-dot {
+  width: var(--dot);
+  height: var(--dot);
+  left: calc(50% - var(--dot) / 2);
+  top: calc(var(--floor-y) - var(--lw) / 2 - var(--dot));
+  border-radius: 50%;
+  background: var(--c-bo);
+  opacity: 0;
+  will-change: transform, opacity;
+}
+.cue-pip {
+  width: calc(var(--pip-r) * 2);
+  height: calc(var(--pip-r) * 2);
+  left: calc(50% - var(--pip-r));
+  top: calc(var(--pip-cy) - var(--pip-r));
+  border-radius: 50%;
+  background: var(--c-pu);
+  opacity: 0;
+  will-change: transform, opacity;
+}
+/* Laid out at its start size (--ring-k times the pip's circle) and only ever
+   scaled down: WebKit puts a box, its corners and the hole of its shadow each
+   on whole pixels, and scaling up made a crescent of what they differ. */
+.cue-ring {
+  --ring-line: calc(var(--ring-t) * var(--ring-k, 1));
+  --ring-out: calc(var(--ring-r) * var(--ring-k, 1) + var(--ring-line) / 2);
+  width: calc(var(--ring-out) * 2);
+  height: calc(var(--ring-out) * 2);
+  left: calc(50% - var(--ring-out));
+  top: calc(var(--pip-cy) - var(--ring-out));
+  /* a shadow keeps the fraction of a pixel that a border drops */
+  box-shadow: inset 0 0 0 var(--ring-line) var(--c-ring);
+  border-radius: 50%;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+/* in-window tint on the dot and ready ring on the dot / pip (accent colour) */
+.cue-hot,
+.cue-rdy {
+  inset: 0;
+  border-radius: 50%;
+  opacity: 0;
+}
+.cue-hot {
+  background: var(--c-acc);
+  box-shadow: 0 0 calc(var(--dot, 0.2em) * 0.8) var(--c-acc);
+}
+.cue-rdy {
+  inset: -3px;
+  border: 1.5px solid var(--c-acc);
+}
+.cue-dot[data-emph],
+.cue-pip[data-emph],
+.cue-fflash[data-emph] {
+  background: var(--c-tgt);
+}
+.cue-ring[data-emph] {
+  box-shadow: inset 0 0 0 var(--ring-line) var(--c-tgt);
+}
+
+/* note highway: a fixed judgement bar (left or right) and notes moving
+   toward it at one constant rate */
+.cue-lane {
+  /* A note translates by the full distance from the far edge to the bar. */
+  --hw-k-px: calc(var(--hw-px, 1px) * var(--hw-k, 1));
+  --zone-w: calc(var(--travel) * var(--zone-ratio));
+  position: absolute;
+  left: var(--row-l, 0);
+  width: var(--row-w, 100%);
+  height: var(--lane-h, 0.34em);
+  /* directly under the digits, above any offset rail below them */
+  top: calc(var(--row-t, 0px) + var(--row-h, 0px) + 0.14em);
+}
+.ts[data-lane="above"] .cue-lane {
+  top: calc(var(--row-t, 0px) - var(--lane-h, 0.34em) - 0.14em);
+}
+.cue-track {
+  left: 0;
+  right: 0;
+  top: calc(var(--bar-y) - var(--hw-k-px));
+  height: calc(2 * var(--hw-k-px));
+  background: var(--c-hw);
+  opacity: calc(var(--hw-op, 1) * 0.35);
+}
+.cue-shape {
+  --shape-w: var(--nw);
+  width: var(--shape-w);
+  height: var(--nh);
+  background: var(--c-hw);
+}
+.cue-lane canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  transform: translate(var(--img-x), var(--img-y)) scale(var(--hw-inverse));
+  image-rendering: pixelated;
+}
+.cue-recv {
+  opacity: calc(var(--hw-op, 1) * 0.35);
+}
+/* The whole track, including the short stretch beyond the bar. Only
+   moving ink is clipped, so the fixed target and bar glow stay whole. */
+.cue-path {
+  inset: 0;
+  overflow: hidden;
+}
+.cue-note {
+  left: var(--bar-x);
+  top: var(--bar-y);
+  width: var(--travel);
+  height: 0;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+.cue-shape {
+  left: calc(var(--shape-w) / -2);
+  top: calc(var(--nh) / -2);
+}
+.cue-zone {
+  left: calc(var(--zone-w) / -2);
+  width: var(--zone-w);
+  top: calc(var(--lane-h) * -0.32);
+  height: calc(var(--lane-h) * 0.64);
+  /* rounded like the notes it frames; one radius on every host (Android CueView, Apple) */
+  border-radius: min(calc(var(--lane-h) * 0.16), calc(var(--zone-w) / 2));
+  background: var(--c-acc);
+  opacity: 0.3;
+}
+.cue-note[data-emph] .cue-shape {
+  background: var(--c-tgt);
+  scale: 1.25;
+}
+.cue-shape[data-shape="capsule"] {
+  border-radius: calc(var(--nw) / 2);
+}
+.cue-shape[data-shape="bar"] {
+  --shape-w: max(var(--nw), 3 * var(--hw-k-px, 1px));
+  border-radius: var(--hw-px, 1px);
+}
+.cue-shape[data-shape="disc"] {
+  border-radius: 50%;
+}
+.cue-shape[data-shape="ring"] {
+  border-radius: 50%;
+  background: none;
+  border: max(1.5 * var(--hw-k-px, 1px), var(--nw) * 0.16) solid var(--c-hw);
+}
+.cue-note[data-emph] .cue-shape[data-shape="ring"] {
+  background: none;
+  border-color: var(--c-tgt);
+}
+.cue-shape[data-shape="diamond"] {
+  rotate: 45deg;
+  scale: 0.78;
+}
+.cue-note[data-emph] .cue-shape[data-shape="diamond"] {
+  scale: 0.98;
+}
+.cue-shape[data-shape="chevron"] {
+  clip-path: polygon(0 0, 55% 0, 100% 50%, 55% 100%, 0 100%, 45% 50%);
+}
+.cue-lane[data-side="l"] .cue-shape[data-shape="chevron"] {
+  clip-path: polygon(45% 0, 100% 0, 55% 50%, 100% 100%, 45% 100%, 0 50%);
+}
+.cue-shape[data-shape="star"] {
+  clip-path: polygon(
+    50% 0,
+    61% 35%,
+    98% 35%,
+    68% 57%,
+    79% 91%,
+    50% 70%,
+    21% 91%,
+    32% 57%,
+    2% 35%,
+    39% 35%
+  );
+}
+.cue-bar {
+  opacity: var(--hw-op, 1);
+}
+.cue-bar-acc {
+  filter: drop-shadow(0 0 var(--hw-blur) var(--c-acc));
+  opacity: 0;
+}
+.cue-fade {
+  top: 0;
+  bottom: 0;
+  width: 14%;
+  right: 0;
+  background: linear-gradient(to right, transparent, var(--tg-opaque, #000));
+}
+.cue-lane[data-side="r"] .cue-fade {
+  right: auto;
+  left: 0;
+  background: linear-gradient(to left, transparent, var(--tg-opaque, #000));
+}
+.ts[data-see-through] .cue-fade {
+  display: none;
+}
+
+/* window accent: underline (default), box or the seconds digits */
+.cue-ul,
+.cue-ul-base,
+.cue-ul-rdy {
+  --ul-h: calc(0.07em * var(--acc-k, 1));
+  left: calc(var(--ss-l) - 0.04em);
+  width: calc(var(--ss-w) + 0.08em);
+  /* A thick one grows upwards, behind the digits' feet: below it are the
+     offsets, the note lane or the box's edge. */
+  top: calc(var(--row-t) + var(--row-h) + min(0.06em, 0.14em - var(--ul-h)));
+  height: var(--ul-h);
+  border-radius: 0.04em;
+  background: var(--c-acc);
+  opacity: 0;
+}
+.cue-ul-base {
+  opacity: calc(var(--acc-op, 1) * 0.28);
+}
+.cue-ul-rdy {
+  top: calc(var(--row-t) + var(--row-h) + 0.03em);
+  height: 0.13em;
+  background: none;
+  border: 1.5px solid var(--c-acc);
+}
+.cue-ul[data-emph] {
+  --ul-h: calc(0.11em * var(--acc-k, 1));
+  background: var(--c-tgt);
+}
+.cue-abox {
+  left: calc(var(--ss-l) - 0.06em);
+  width: calc(var(--ss-w) + 0.12em);
+  top: calc(var(--row-t) - 0.08em);
+  height: calc(var(--row-h) + 0.16em);
+  border: calc(2px * var(--acc-k, 1)) solid var(--c-acc);
+  border-radius: 0.08em;
+  opacity: 0;
+}
+.cue-abox[data-emph] {
+  border-color: var(--c-tgt);
+}
+.cue-ss {
+  position: absolute;
+  /* over the digits it colours, which are drawn after the layer */
+  z-index: 1;
+  left: var(--ss-l);
+  top: var(--ss-t);
+  width: var(--ss-w);
+  height: var(--ss-h);
+  line-height: 1;
+  color: var(--c-acc);
+  opacity: 0;
+}
+.cue-ss[data-emph] {
+  color: var(--c-tgt);
+}
+
+/* closing brackets: close on the seconds digits at one constant rate */
+.cue-br,
+.cue-brf {
+  top: calc(var(--row-t) + var(--row-h) * 0.04);
+  height: calc(var(--row-h) * 0.92);
+  width: calc(0.2em * var(--br-k, 1));
+  border: 0.055em solid var(--c-br);
+  opacity: 0;
+}
+.cue-br {
+  will-change: transform, opacity;
+}
+:is(.cue-br, .cue-brf)[data-side="l"] {
+  left: calc(var(--ss-l) - 0.06em - 0.2em * var(--br-k, 1));
+  border-right: 0;
+}
+:is(.cue-br, .cue-brf)[data-side="r"] {
+  left: calc(var(--ss-l) + var(--ss-w) + 0.06em);
+  border-left: 0;
+}
+.cue-brf {
+  border-color: var(--c-acc);
+  box-shadow: 0 0 0.12em var(--c-acc);
+}
+:is(.cue-br, .cue-brf)[data-emph] {
+  border-color: var(--c-tgt);
+}
+
+/* the floating overlay window's page: the window is fitted to the surface
+   (fit_overlay); until then the surface sits centred on the opaque ground */
+body[data-window="overlay"] {
+  /* Let the host's resolved ground (including transparency) show through
+     until the overlay has its settings. */
+  background: transparent;
+}
+.overlay-page {
+  height: 100%;
+  display: grid;
+  align-items: start;
+  justify-items: center;
+  overflow: hidden;
+  cursor: default;
+}
+/* the measured box, whatever the window: OverlayWindow scales it to fit */
+.overlay-page > .ts {
+  width: max-content;
+}
+.overlay-page[data-shrunk] {
+  place-items: start;
+}
+.overlay-page[data-shrunk] > .ts {
+  transform-origin: 0 0;
+}
+/* off-screen probe mounted only while a layout change waits for the host window */
+.overlay-probe {
+  position: fixed;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.overlay-probe > .ts {
+  width: max-content;
+}

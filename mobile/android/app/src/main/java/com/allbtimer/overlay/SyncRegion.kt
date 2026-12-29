@@ -2,7 +2,7 @@ package com.allbtimer.overlay
 
 /**
  * Manual NTP sync-region override, mirroring the Windows
- * ``AppSettings.sync_region`` escape hatch (``core/sync.py``'s
+ * ``sync_region`` setting (the core's
  * ``SYNC_REGION_VALUES`` / ``resolve_provider_family``) and the Apple
  * ``SyncRegion`` enum.
  *
@@ -29,23 +29,18 @@ object SyncRegion {
         if (value != null && value in VALUES) value else DETECT
 
     /**
-     * Pool family a persisted region value forces, or `null` for
-     * auto-detect (defer to [NtpSyncClient.selectPoolByTz]). Mirrors
-     * Python ``resolve_provider_family``: ``global`` maps to the
-     * universal 8-server ``auto`` union; regional keys are pool
-     * families themselves.
+     * Pool family name a persisted region value forces, or `null` for
+     * auto-detect. The mapping is the core's `forced_family` (``global`` is
+     * the universal ``auto`` pool, regional keys are pool families).
      */
-    fun forcedPoolFamily(region: String): String? = when {
-        region == GLOBAL -> "auto"
-        region in VALUES && region != DETECT -> region
-        else -> null
-    }
+    fun forcedPoolFamily(region: String): String? =
+        NanahoCore.forcedFamily(region).takeIf { it >= 0 }?.let(SyncNames::family)
 
     /**
-     * The region key timezone-based detection would land on, or `null`
-     * when detection falls through to the universal pool. Used to
-     * render "Auto (Hong Kong)" in the picker.
+     * The region key timezone-based detection would land on (core
+     * `select_pool_by_tz`), or `null` when detection falls through to the
+     * universal pool. Used to render "Auto (Hong Kong)" in the picker.
      */
     fun detectedRegion(tzId: String?): String? =
-        NtpSyncClient.selectPoolByTz(tzId).takeIf { it in VALUES }
+        SyncNames.family(NanahoCore.selectPoolByTz(tzId)).takeIf { it in VALUES }
 }

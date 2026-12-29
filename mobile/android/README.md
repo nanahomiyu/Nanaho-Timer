@@ -9,11 +9,12 @@ NTP pool, same falseticker thresholds, same centisecond snap).
 Jetpack Compose with Material 3 light + dark colour schemes. Top-right
 header chrome carries:
 
-- ☀ / ☾ / ◑ -- light / dark / system theme toggle (persisted)
-- 🌐 -- language picker drop-down (`English / 繁體中文 / 简体中文 / 日本語`)
+- System / Light / Dark segmented theme switch (`ThemeSwitch.kt`, persisted)
+- 🌐 - language picker drop-down (`English / 繁體中文 / 简体中文 / 日本語`)
 
-Battle-time pickers are `ExposedDropdownMenuBox` (hour / minute / AM-PM).
-A "Re-sync" button triggers an immediate manual NTP round.
+Battle start uses typed number-pad hour and minute fields with an AM/PM
+switch (`SetupTime.kt`). A "Re-sync" button triggers an immediate manual
+NTP round.
 
 **Overlay scale slider** (50-300 %) mirrors the Windows control.
 `ConfigStore.overlayScale` (clamped int percent, default 100) +
@@ -21,26 +22,27 @@ A "Re-sync" button triggers an immediate manual NTP round.
 box hugs the digits at every scale. Live resize goes through
 `OverlayScaleBus` (in-process StateFlow); persists on release.
 
-**Sync Region** picker (`SyncRegion.kt`) -- manual NTP pool override
+**Sync Region** picker (`SyncRegion.kt`) - manual UDP NTP pool override
 (`detect` / `cn` / `hk` / `mo` / `jp` / `tw` / `my` / `au` / `us` /
-`global`) for VPN / travel cases. Overrides the pool in cold start AND steady state; fires
-an immediate re-sync on change. NTP-pool-only -- timer math always uses
-the real OS timezone.
+`global`) for VPN / travel cases. Confines cold start (never widening),
+steady-wide (> 18 ms), retry, and manual rounds to the chosen pool while
+normal steady rounds (<= 18 ms) remain Cloudflare-only (`cloudflare-ntp`);
+fires an immediate re-sync on change. NTP-pool-only - timer math always
+uses the real OS timezone.
 
 **Display group** mirrors the Windows and Apple setup screens:
 
 - **Show milliseconds** toggle (default on). Off drops the `:CC` field for a
   compact `MM:SS`; the WRAP_CONTENT overlay re-anchors live through
   `OverlayShowMsBus`.
-- **Overlay frame-rate cap** (default *Smooth*, plus 10 / 15 / 30 / 60 /
-  120 fps presets). Smooth renders at the native cadence; a cap throttles
-  the `SharedRemoteClock` tick loop to save power.
+- **Overlay frame-rate cap** (10 / 15 / 30 / 60 / 120 fps presets, default
+  10 fps). The cap throttles the `SharedRemoteClock` tick loop to save
+  power.
 - **Manual calibration** (collapsed, default 0) - a signed millisecond nudge
   to the displayed time, clamped to +-1 s in 5 ms steps. Phase boundaries
-  never move. There is no emulator-specific seed; dial one in by hand if a
-  device looks late.
+  never move. The default is zero on every device.
 
-Persisted `battleTime` is parsed defensively -- if the SharedPreferences
+Persisted `battleTime` is parsed defensively - if the SharedPreferences
 value is malformed (corruption, restore from older format) the picker
 falls back to `defaultBattleTime()` instead of crashing first composition.
 
@@ -48,12 +50,13 @@ falls back to `defaultBattleTime()` instead of crashing first composition.
 
 Two surfaces share a single `SharedRemoteClock` `nowUtcMs` `StateFlow`:
 
-- **`OverlayService`** -- narrow top-center HUD via `TYPE_APPLICATION_OVERLAY`,
-  `FLAG_NOT_FOCUSABLE | FLAG_NOT_TOUCHABLE`. Foreground service so Android
-  doesn't kill it. Returns `START_REDELIVER_INTENT` so a sticky restart
-  re-delivers the original `EXTRA_BATTLE_TIME` rather than falling back
-  to a default.
-- **`FullscreenTimerActivity`** -- landscape full-screen mode for a
+- **`OverlayService`** - narrow floating HUD via `TYPE_APPLICATION_OVERLAY`,
+  `FLAG_NOT_FOCUSABLE` (plus `FLAG_NOT_TOUCHABLE` while locked; unlocked
+  supports dragging and an in-game nudge pad via `OverlayNudgePad.kt` with
+  per-orientation saved placement). Foreground service so Android doesn't
+  kill it. Every start, a restart included, reads the saved battle time,
+  offsets and the system zone, so a restart resumes on the latest choice.
+- **`FullscreenTimerActivity`** - landscape full-screen mode for a
   second device.
 
 Both surfaces register a `BroadcastReceiver` for
@@ -64,19 +67,24 @@ the new zone.
 
 ## NTP sync
 
-`NtpSyncClient` and `DisciplinedClock` mirror the Python `core.sync`
-implementation. Cold start probes a regional pool keyed off
-`ZoneId.systemDefault()` (`cn` / `hk` / `mo` / `jp` / `tw` / `my` / `au`
-/ `us`); widens to the universal `auto` pool when fewer than 3 servers
-agreed. Per-address
-NTP probe regenerates the transmit timestamp inside the
-`InetAddress.getAllByName` loop so dual-stack hosts don't get the IPv4
-fallback's `delay` inflated by the IPv6 attempt's timeout.
+Every sync rule (NTP codec, sample filter, disciplined clock, pools, round
+kinds, courtesy limits, warm-cache rules) runs in the shared Rust core through
+`SyncEngine.kt` (JNI). `SyncDriver.kt` does only the I/O: one driver thread
+calls the engine, probe threads send one datagram per engine Send (cached
+addresses, other address family after a silent Send) and stamp the send and
+receive instants; `SharedRemoteClock` publishes the status and the render
+model and persists the warm-start cache.
 
 ## Build
 
-See [docs/android-build.md](../../docs/android-build.md) for the
-full build + install commands.
+Requires a JDK from 17 to 23 (17 recommended: AGP 8.7.3 needs 17+ and
+Gradle 8.10.2 cannot run on JDK 24+, so the JBR 25 bundled with current
+Android Studio does not work) and the Android SDK with
+`platforms;android-36` + `build-tools;34.0.0`, plus `ndk;27.2.12479018`, Rust
+(rustup) and cargo-ndk for the shared timer core the build compiles into
+`libnanaho_jni.so`. See
+[docs/android-build.md](../../docs/android-build.md) for the full build +
+install commands on macOS, Linux and Windows.
 
 ## Key files
 
@@ -88,21 +96,28 @@ full build + install commands.
 - `OverlayOffsetsBus.kt`: in-process StateFlow carrying live advanced-mode
   offset edits to a running overlay (empty list = advanced mode off)
 - `OverlayBattleTimeBus.kt`: in-process StateFlow carrying live battle-time
-  picker edits to a running overlay (re-interprets the phase math; the
-  launch Intent stays the source of truth at start)
+  picker edits to a running overlay. The service reads the saved choice
+  at startup.
 - `OverlayShowMsBus.kt`: in-process StateFlow carrying live show-milliseconds
   toggles to a running overlay (re-anchors the WRAP_CONTENT box)
+- `OverlayPositionBus.kt`: in-process StateFlow syncing lock and position
+  edits between setup, notification actions and a running overlay
 - `FullscreenTimerActivity.kt`: full-screen landscape surface with
   timezone-change receiver
-- `SharedRemoteClock.kt`: single 100 Hz `nowUtcMs` `StateFlow`
-- `DisciplinedClock.kt` / `NtpSyncClient.kt`: NTP discipline mirroring Python
+- `SharedRemoteClock.kt`: single frame-grid-paced `nowUtcMs` `StateFlow`
+  (10 / 15 / 30 / 60 / 120 fps cap, default 10 fps)
+- `SyncEngine.kt` / `SyncDriver.kt`: the shared core's sync engine and its UDP / lifecycle driver
 - `SessionTimeline.kt`: absolute-boundary phase math, defensive parser
 - `SyncRegion.kt`: manual NTP pool override (detect/cn/hk/mo/jp/tw/my/au/us/global)
 - `TimerConfig.kt`: the persisted user configuration (advanced mode +
   offsets drive the cross-platform corner readouts)
-- `TextChangeGate.kt`: suppresses redundant `setText` on the live surfaces
-  (the shared clock republishes at up to 100 Hz)
+- `TimerLabelView.kt`: the live surfaces' main readout, fed from a reused
+  char buffer only on a real change (nothing allocated per frame); draws
+  tinted and tucked colons itself
 - `ConfigStore.kt`: SharedPreferences wrapper (battle time, locale, theme,
   overlay scale, sync region, advanced mode + offsets, show-ms,
   overlay frame-rate cap, manual calibration, warm-start offset cache)
-- `TimerTypefaces.kt`: Inter Bold loader from `assets/fonts/`
+- `TimerTypefaces.kt`: loads `Inter-Bold.ttf` from APK `assets/fonts/` plus
+  the seven non-Inter timer face subsets (`assets/fonts/timer/NanahoTimer-*.ttf`,
+  copied from `assets/fonts/ttf/` at build time); `UiFonts.kt` loads the
+  rounded UI faces (`assets/fonts/ui/NanahoUI-*.ttf`)

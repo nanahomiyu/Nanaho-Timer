@@ -1,0 +1,2138 @@
+/*
+ * Setup screen, v2.0. One DOM: a window
+ * layout from 600 px (the desktop window's minimum is 660), a phone layout
+ * below. Motion is transform / opacity for one interaction (90-340 ms);
+ * nothing loops; reduced motion is handled in global.css.
+ */
+
+body[data-window="setup"],
+body[data-web="1"] {
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(120% 70% at 0% 0%, var(--bg-sky) 0%, transparent 60%),
+    radial-gradient(90% 60% at 100% 100%, var(--bg-blush) 0%, transparent 65%);
+}
+
+.setup-scroll {
+  height: 100%;
+  overflow-x: hidden;
+  overflow-y: scroll;
+  overscroll-behavior: contain;
+  overscroll-behavior-x: none;
+}
+.setup-loading {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  color: var(--ink-3);
+  font-size: var(--fs-hint);
+}
+
+.app {
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 22px 24px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--card-gap);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+.app .card {
+  padding: 18px var(--card-pad);
+}
+.app p {
+  margin: 0;
+}
+.num {
+  font-family: var(--font-num);
+  font-feature-settings: "tnum";
+  letter-spacing: 0;
+  font-weight: 700;
+}
+/* a Latin unit word next to a number (fps, ms, s, /) uses the UI face even
+   where the timer face carries lowercase m/s for live offset tags; CJK units
+   fall through --font-num straight to --font-body */
+.num .unit {
+  font-family: var(--font-body);
+  font-feature-settings: normal;
+}
+
+/* ------------------------------------------------------------ header */
+.hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+/* What stands on the page itself, not on a card. */
+.hd,
+.guide-top,
+.orders-header {
+  --quiet: var(--well-page);
+}
+:is(.hd, .guide-top, .orders-header) .seg button {
+  color: var(--ink-2);
+}
+.brand {
+  margin: 0;
+  font-size: var(--fs-page);
+  line-height: var(--lh-page);
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  min-width: 0;
+}
+:root[lang="en"] .brand {
+  letter-spacing: -0.005em;
+}
+.ver {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-3);
+  letter-spacing: 0.02em;
+}
+.chrome {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.lang-btn svg {
+  width: 17px;
+  height: 17px;
+}
+/* Nanaho's show / hide button: the header buttons' circle, her square
+   icon filling it edge to edge (the circle clips its corners), the ring
+   drawn over the art. Greyed while she is hidden. */
+.mascot-btn {
+  overflow: hidden;
+  background: none;
+}
+.mascot-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  pointer-events: none;
+}
+.mascot-btn img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition:
+    filter var(--t-state) var(--ease-out),
+    opacity var(--t-state) var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .mascot-btn:hover::after {
+    box-shadow: inset 0 0 0 1.5px var(--ink-4);
+  }
+}
+.mascot-btn[aria-pressed="false"] img {
+  filter: grayscale(1);
+  opacity: 0.5;
+}
+.theme-seg svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.theme-seg button {
+  gap: 6px;
+  min-width: 34px;
+}
+.theme-seg[data-labelled] button {
+  padding: 0 14px;
+}
+/* A phone keeps the brand whole beside the three header controls: the
+   version drops under the name and the controls pack closer. */
+@media (max-width: 469.98px) {
+  .hd {
+    gap: 8px;
+    container-type: inline-size;
+  }
+  .hd .brand {
+    font-size: clamp(16px, (100cqi - 198px) / 6.9, 20px);
+    line-height: 1.15;
+  }
+  .hd .ver {
+    display: block;
+    font-size: 11px;
+  }
+  .chrome {
+    gap: 5px;
+  }
+  .hd .seg button {
+    min-width: 30px;
+    padding: 0 5px;
+  }
+}
+/* Below her minimum width she never shows (MASCOT_MIN_WIDTH), so her
+   button gives its room to the brand. */
+@media (max-width: 339.98px) {
+  .hd .mascot-btn {
+    display: none;
+  }
+}
+.chev-s {
+  width: 14px !important;
+  height: 14px !important;
+  color: var(--ink-3);
+}
+
+/* language menu: the shared panel (global.css .pop); each endonym in its
+   own face */
+.pop-lang .opt {
+  min-height: 44px;
+}
+.pop-lang [lang="zh-Hant"] {
+  font-family: "Nanaho UI Latin", "Nanaho UI TC", var(--font-body);
+}
+.pop-lang [lang="zh-Hans"] {
+  font-family: "Nanaho UI Latin", "Nanaho UI SC", var(--font-body);
+}
+.pop-lang [lang="ja"] {
+  font-family: "Nanaho UI Latin", "Nanaho UI JP", var(--font-body);
+}
+
+/* ------------------------------------------------------- sync card */
+.sync-card .tiles {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  background: none;
+  box-shadow: none;
+  border: 0;
+  gap: 12px;
+}
+.sync-card .tiles .tile {
+  padding: 0;
+  border: 0;
+}
+:is(.sync-card, .guide) .tile .v {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 26px;
+}
+:is(.sync-card, .guide) .tile .num {
+  font-size: clamp(15px, 4.7vw, 19px);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  letter-spacing: 0;
+}
+.sync-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  border-top: 1px solid var(--line);
+  margin-top: 14px;
+  padding-top: 12px;
+}
+.sync-actions .chip-room {
+  flex: 0 0 auto;
+  max-width: 100%;
+}
+.sync-actions .status {
+  flex: 1 1 120px;
+}
+.sync-actions .btn {
+  flex: 0 0 auto;
+  max-width: 100%;
+}
+.status {
+  font-size: var(--fs-hint);
+  line-height: var(--lh-hint);
+  color: var(--ink-3);
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+/* Each keeps the room of its longest words (syncRoom), unseen. */
+.chip-room,
+.sync-actions .status {
+  display: grid;
+  align-items: center;
+}
+.chip-room > *,
+.sync-actions .status > *,
+.sync-actions .status::before {
+  grid-area: 1 / 1;
+}
+.sync-actions .status::before {
+  content: attr(data-room);
+  visibility: hidden;
+}
+.chip-room > .chip {
+  justify-self: start;
+  max-width: 100%;
+  height: auto;
+  min-height: 30px;
+  white-space: normal;
+}
+.chip-sizer {
+  visibility: hidden;
+  pointer-events: none;
+}
+.app .chip {
+  flex: none;
+  letter-spacing: 0.02em;
+  transition:
+    background-color var(--t-state) linear,
+    color var(--t-state) linear;
+}
+.chip i {
+  position: relative;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.chip i::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0;
+}
+.chip[data-s="locked"] {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+.chip[data-s="syncing"] {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+.chip[data-s="degraded"] {
+  background: var(--soft-bg);
+  color: var(--soft);
+}
+.chip[data-s="searching"],
+.chip[data-s="holdover"] {
+  background: var(--idle-bg);
+  color: var(--idle);
+}
+.chip.lock-moment i {
+  animation: lockdot 560ms var(--ease-out) 1;
+}
+.chip.lock-moment i::after {
+  animation: lockring 560ms var(--ease-out) 1;
+}
+@keyframes lockdot {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.5);
+  }
+}
+@keyframes lockring {
+  0% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  100% {
+    transform: scale(3.2);
+    opacity: 0;
+  }
+}
+
+/* ------------------------------------------------------------ tiles */
+.tiles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.app .tile {
+  padding: 13px 18px;
+  border-radius: var(--r-tile);
+  min-width: 0;
+}
+.tile .v {
+  margin-top: 3px;
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tile .v.num {
+  font-size: 18px;
+  letter-spacing: 0.01em;
+}
+.tile .v-wait {
+  color: var(--ink-3);
+  font-weight: 400;
+}
+
+/* ------------------------------------------------------ type + rows */
+.card-title {
+  margin: 0;
+  font-size: var(--fs-card);
+  line-height: var(--lh-card);
+  color: var(--ink);
+  font-weight: 700;
+  letter-spacing: var(--tr-title);
+}
+.label {
+  font-size: var(--fs-hint);
+  line-height: 1.4;
+  color: var(--ink-3);
+  font-weight: 700;
+}
+.hint {
+  font-size: var(--fs-hint);
+  line-height: var(--lh-hint);
+  color: var(--ink-3);
+}
+.row-label {
+  color: var(--ink);
+  font-size: var(--fs-row);
+  font-weight: 700;
+  line-height: var(--lh-row);
+}
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: var(--h-row);
+}
+.row .txt {
+  min-width: 0;
+}
+.txt > * {
+  display: block;
+}
+.txt > .hint {
+  margin-top: 2px;
+}
+/* A row that is pressed as a whole, a switch or one that opens something:
+   its shape reaches past the text on both sides, inside the card. */
+.row-click,
+.summary-row {
+  width: calc(100% + 2 * var(--row-bleed));
+  margin-inline: calc(-1 * var(--row-bleed));
+  padding: 8px var(--row-bleed);
+  border-radius: var(--r-field);
+  color: inherit;
+  text-align: start;
+  transition: background-color var(--t-micro) linear;
+}
+.row-click .txt {
+  flex: 1;
+}
+.row-click:disabled {
+  opacity: 0.42;
+}
+:is(.row-click, .summary-row):active:not(:disabled) {
+  background: var(--well);
+}
+.row .sel {
+  width: auto;
+  min-width: 150px;
+  max-width: 260px;
+  flex: none;
+}
+.stack {
+  margin-top: 14px;
+}
+.stack > * + * {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  margin-top: 12px;
+}
+.card > .card-title + .tfield {
+  margin-top: 12px;
+}
+@media (min-width: 600px) {
+  .battle-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .battle-card > .card-title + .tfield {
+    margin-top: 0;
+  }
+}
+@media (max-width: 379.98px) {
+  .battle-card .tfield {
+    gap: 8px;
+  }
+  .battle-card .tf-box {
+    padding: 0 6px;
+  }
+  .battle-card .tf-mer .seg {
+    min-width: 106px;
+  }
+}
+
+/* The battle time (components/TimeField): one field that reads as the time,
+   the largest type on the card, and the AM / PM switch beside it. */
+.tfield {
+  --tf-h: 56px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.tf-box {
+  display: inline-flex;
+  align-items: center;
+  height: var(--tf-h);
+  padding: 0 10px;
+  cursor: text;
+}
+.tf-seg {
+  width: 2.1ch;
+  box-sizing: content-box;
+  height: 42px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 28px;
+  font-weight: 700;
+  text-align: center;
+  caret-color: transparent;
+  cursor: text;
+}
+.tf-seg::selection {
+  background: transparent;
+}
+/* the segment being typed into shows as selected, like a native time field */
+.tf-seg:focus {
+  background: var(--pick);
+}
+.tf-seg[data-pending] {
+  color: var(--ink-3);
+}
+.tf-seg[data-pending]:focus {
+  color: var(--ink-2);
+}
+.tf-colon {
+  color: var(--ink-3);
+  font-size: 26px;
+  font-weight: 700;
+  padding: 0 1px 3px;
+  user-select: none;
+  /* a press between the two fields is the box's: it focuses the hour */
+  pointer-events: none;
+}
+.tf-mer .seg {
+  min-width: 128px;
+  height: var(--tf-h);
+}
+.tf-mer .seg button {
+  font-size: 15px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .tf-seg:hover:not(:focus) {
+    background: var(--well);
+  }
+}
+
+/* the scale slider inside the display stack */
+.app .scale-slider {
+  padding: 0 0 14px;
+}
+.app .scale-slider-head {
+  margin-bottom: 2px;
+}
+.scale-slider-spacer {
+  flex: 1;
+}
+/* overlay place controls (HostControls.tsx): matches Mac MacOverlayPlaceRow
+   (VStack spacing 6, trailing LinkButton with reset icon) */
+.place-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.place-reset {
+  align-self: flex-end;
+}
+
+/* ----------------------------------------------------------- stage */
+.stage {
+  position: relative;
+  border-radius: var(--r-tile);
+  overflow: hidden;
+  isolation: isolate;
+  box-shadow: inset 0 0 0 1px var(--line);
+  /* A bright game scene, the same in both themes, so transparency reads. */
+  --scene:
+    linear-gradient(#0a183000 50%, #0a183080),
+    radial-gradient(60% 90% at 18% 30%, #d6f0ff 0%, transparent 70%),
+    radial-gradient(40% 70% at 82% 78%, #f1c6e6b3 0%, transparent 70%),
+    radial-gradient(30% 50% at 60% 15%, #fffaf0 0%, transparent 70%),
+    linear-gradient(135deg, #7fb2ec, #6a93de 55%, #a9a7dc);
+  background-image: var(--scene);
+  background-repeat: no-repeat;
+}
+/* Pinned (PreviewStage): the same stage as a compact strip at the top
+   of the scrolling area while its slot is out of view; left / top / width
+   come from the slot. */
+.stage-slot {
+  margin-top: 12px;
+}
+.stage[data-pinned] {
+  position: fixed;
+  z-index: 4;
+  overflow: visible;
+  background: none;
+  box-shadow: none;
+}
+/* The strip's scene, rounded and lifted... */
+.stage[data-pinned]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: var(--r-tile);
+  background-image: var(--scene);
+  background-repeat: no-repeat;
+  box-shadow:
+    0 0 0 1px var(--line-2),
+    var(--shadow-pop);
+}
+/* ...on a square band of the surface behind it: it fills the PIN_GAP above
+   the strip and runs 18 px below, so rows scrolling under it end on a flat
+   edge and never show round its corners. */
+.stage[data-pinned]::before {
+  content: "";
+  position: absolute;
+  inset: -12px -4px -18px;
+  z-index: -2;
+  background: var(--pin-band, var(--surf));
+}
+/* the timer, about its own centre (PreviewStage sets the transform) */
+.stage-fit {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: max-content;
+  /* no line box: the wrapper is exactly the timer's box, so its centre is too */
+  display: flex;
+}
+/* the screen in small, with the timer's true share of it */
+.stage-map {
+  position: absolute;
+  border-radius: 5px;
+  background: rgb(10 24 38 / 0.72);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.55);
+}
+.stage-map i {
+  position: absolute;
+  border-radius: 1px;
+  background: #84c3ed;
+}
+.stage-meter,
+.stage-caption {
+  position: absolute;
+  left: 12px;
+  color: white;
+  font-weight: 700;
+  line-height: 14px;
+  white-space: nowrap;
+}
+.stage-meter {
+  bottom: 26px;
+  font-size: 14px;
+}
+.stage-caption {
+  bottom: 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 11px;
+}
+.stage[data-strip] .stage-meter {
+  bottom: auto;
+  font-size: 11px;
+  transform: translateX(-50%);
+}
+/* Match the overlay's corner radius (surface.css). */
+.stage .ts {
+  box-shadow: 0 10px 26px -12px oklch(10% 0.05 266 / 0.7);
+}
+
+/* ------------------------------------------------------- segmented
+   One pill track and one slab that slides under the choice. */
+.seg {
+  position: relative;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  box-sizing: border-box;
+  height: var(--h-control);
+  padding: var(--seg-inset);
+  border-radius: var(--r-pill);
+  background: var(--quiet, var(--well));
+}
+.seg-ind {
+  position: absolute;
+  inset: var(--seg-inset) auto var(--seg-inset) var(--seg-inset);
+  width: calc((100% - 2 * var(--seg-inset)) / var(--n));
+  border-radius: var(--r-pill);
+  background: var(--slab);
+  box-shadow: var(--shadow-slab);
+  transition: transform var(--t-toggle) var(--spring);
+}
+.seg button {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 8px;
+  border-radius: var(--r-pill);
+  color: var(--ink-3);
+  font-size: var(--fs-control);
+  line-height: 1.1;
+  font-weight: 700;
+  white-space: nowrap;
+  transition:
+    color var(--t-colour) var(--ease-out),
+    background-color var(--t-colour) var(--ease-out);
+}
+.seg button[aria-checked="true"] {
+  color: var(--on-slab);
+}
+.seg button:active:not([aria-checked="true"], :disabled) {
+  background: var(--well-hover);
+  color: var(--ink);
+}
+@media (hover: hover) and (pointer: fine) {
+  .seg button:hover:not([aria-checked="true"], :disabled) {
+    color: var(--ink);
+  }
+}
+.seg[data-disabled] {
+  opacity: 0.42;
+}
+
+/* ---------------------------------------------------------- choices
+   Tiles, one of which is chosen: its fill and its tick say so. */
+.choice {
+  position: relative;
+  border-radius: var(--r-tile);
+  background: var(--surf-2);
+  color: var(--ink);
+}
+@media (hover: hover) and (pointer: fine) {
+  .choice:hover:not([aria-checked="true"], :active) {
+    background: var(--well);
+  }
+}
+.choice:active {
+  background: var(--surf-3);
+}
+.choice[aria-checked="true"] {
+  background: var(--pick);
+}
+.picked {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 12px;
+}
+/* on the rim of a tile too small to hold it */
+:is(.wchip, .shape-btn) .picked {
+  top: -6px;
+  right: -6px;
+  box-shadow: 0 0 0 2px var(--surf);
+}
+:is(.region, .wiz-lang) .picked {
+  top: calc(50% - 9px);
+  right: 12px;
+}
+
+/* ------------------------------------------------------ disclosure */
+/* One height motion (grid rows 0fr <-> 1fr) in both directions: a long
+   decelerating open, a shorter ease-in-out close, the content fading over
+   it. The body clips only while it moves (data-settled = open and done),
+   so rings inside an open body are never cut. */
+.disc-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--t-collapse) var(--ease-collapse);
+}
+.disc-body > div {
+  overflow: hidden;
+  min-height: 0;
+}
+.disc[data-settled] > .disc-body > div {
+  overflow: visible;
+}
+.disc-body .inner {
+  opacity: 0;
+  transform: translateY(-4px);
+  transition:
+    opacity var(--t-micro) linear,
+    transform var(--t-collapse) var(--ease-collapse);
+}
+.disc[data-open="true"] > .disc-body {
+  grid-template-rows: 1fr;
+  transition-duration: var(--t-expand);
+  transition-timing-function: var(--ease-expand);
+}
+.disc[data-open="true"] > .disc-body .inner {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity var(--t-state) linear 60ms,
+    transform var(--t-expand) var(--ease-expand);
+}
+/* keyboard rings inside an expanding body are not clipped */
+.disc-body .inner {
+  padding: 2px;
+  margin: -2px;
+}
+
+/* ------------------------------------------------------- look editor */
+.look {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding-top: 12px;
+}
+.label-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin-bottom: 8px;
+}
+.label-row .row-label {
+  flex: none;
+  max-width: 100%;
+}
+.label-row small {
+  font-size: var(--fs-hint);
+  color: var(--ink-3);
+  text-align: end;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+/* Everything the words can become lies in one cell, unseen (RowWords). */
+.label-row .row-words {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1 1 7em;
+  min-width: 0;
+  max-width: 100%;
+}
+.row-words > span {
+  grid-area: 1 / 1;
+}
+.row-words > [aria-hidden] {
+  visibility: hidden;
+}
+.label-row small[data-low] {
+  color: var(--soft);
+}
+.label-row small[data-on] {
+  color: var(--accent);
+}
+.fonts {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  /* Every tile as tall as the tallest, across rows too. */
+  grid-auto-rows: 1fr;
+  gap: 8px;
+}
+.fcard {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 10px 12px 9px;
+  text-align: start;
+}
+/* Eight faces whose own metrics differ, so the sample is boxed by its ink:
+   the first digit starts on the name's line, the digits' middle is the box's
+   middle. The strut's foot is the baseline, on every engine alike. */
+.fsample {
+  display: flex;
+  align-items: baseline;
+  height: 26px;
+  margin-left: calc(var(--ink-l) * -1em);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 0;
+  color: var(--ink);
+  letter-spacing: 0;
+}
+.fsample::before {
+  content: "";
+  height: calc(13px + (var(--ink-t) - var(--ink-b)) * 0.5em);
+}
+.fsample[data-font="inter"],
+.fsample[data-font="flex"] {
+  font-feature-settings: "tnum";
+}
+.fsample .ts-c {
+  color: var(--accent);
+}
+.fn {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
+  /* Let longer face names wrap in a narrow window. */
+  overflow-wrap: anywhere;
+}
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.swatch {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid var(--line-2);
+  background: var(--c);
+  color: var(--tick);
+  font-size: 18px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .swatch:hover {
+    border-color: var(--ink-4);
+  }
+}
+/* the built-in colour: a labelled pill (the word "default" plus a dot of
+   the colour), never a pattern */
+.swatch-default {
+  width: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 12px 0 5px;
+  border-radius: var(--r-pill);
+  border-color: transparent;
+  background: var(--surf-2);
+  color: var(--ink);
+  font-size: var(--fs-hint);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.swatch-default i {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.swatch-default[aria-checked="true"] {
+  background: var(--pick);
+}
+.swatch-default [data-state="unchecked"] {
+  visibility: hidden;
+}
+.swatch-default .check-mark {
+  color: var(--accent);
+  font-size: 15px;
+}
+.swatch-custom {
+  background: conic-gradient(
+    from 90deg,
+    oklch(75% 0.15 20),
+    oklch(85% 0.15 100),
+    oklch(80% 0.15 165),
+    oklch(75% 0.13 240),
+    oklch(72% 0.15 300),
+    oklch(75% 0.15 20)
+  );
+}
+.swatch-custom[data-set] {
+  background:
+    radial-gradient(circle at 50% 50%, var(--c) 0 54%, transparent 57%),
+    conic-gradient(
+      from 90deg,
+      oklch(75% 0.15 20),
+      oklch(85% 0.15 100),
+      oklch(80% 0.15 165),
+      oklch(75% 0.13 240),
+      oklch(72% 0.15 300),
+      oklch(75% 0.15 20)
+    );
+}
+/* the native picker opens beside its (unseen) input */
+.swatch-custom input,
+.swatch-custom button {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  padding: 0;
+}
+.swatch-custom input {
+  opacity: 0;
+  pointer-events: none;
+}
+.swatch-custom button {
+  border-radius: inherit;
+  background: none;
+}
+.range-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.range-row .range {
+  flex: 1;
+}
+.range-val {
+  min-width: 56px;
+  text-align: end;
+  color: var(--ink);
+  font-size: 14px;
+}
+.reset-link {
+  align-self: flex-start;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-weight: 700;
+  font-size: var(--fs-hint);
+}
+.reset-link:disabled {
+  opacity: 0.42;
+}
+
+/* --------------------------------------------------------- offsets */
+.offs-wrap {
+  padding-top: 12px;
+}
+.offs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.orow {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 200px) auto 1fr 34px;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 6px 6px 8px;
+  border-radius: var(--r-tile);
+  background: var(--surf-2);
+  transition:
+    opacity var(--t-micro) linear,
+    transform var(--t-state) var(--ease-out);
+}
+.orow[data-enter] {
+  opacity: 0;
+  transform: translateY(-6px) scale(0.98);
+  transition: none;
+}
+.ix {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  background: var(--well);
+  color: var(--ink-3);
+}
+.offset-value {
+  display: flex;
+  min-width: 0;
+  gap: 6px;
+}
+.offset-sign {
+  display: none;
+}
+/* Some touch number pads have no minus key. Keep the sign by its own
+   field, leaving physical keyboards free to type either sign directly. */
+@media (any-pointer: coarse) {
+  .offset-sign {
+    display: block;
+    flex: 0 0 38px;
+    border-radius: var(--r-field);
+    background: var(--well);
+    font-size: 18px;
+  }
+  .offset-sign[aria-pressed="true"] {
+    background: var(--pick);
+    color: var(--accent);
+  }
+}
+.oin {
+  height: var(--h-control);
+  width: 100%;
+  min-width: 0;
+  padding: 0 10px;
+  color: var(--ink);
+  font-family: var(--font-num);
+  font-weight: 700;
+  font-size: 16px;
+  font-feature-settings: "tnum";
+  letter-spacing: 0;
+}
+/* a field on a panel stands out of it */
+.orow .field {
+  background: var(--surf);
+}
+.oin[aria-invalid="true"] {
+  color: var(--seal);
+}
+.oin::placeholder {
+  color: var(--ink-3);
+  font-family: var(--font-body);
+  font-weight: 400;
+  font-size: 14px;
+}
+.orow .sec {
+  font-size: 12.5px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.orow .live {
+  justify-self: end;
+  /* its two digits, also while there are none: the field keeps its width */
+  min-width: calc(2ch + 6px);
+  box-sizing: border-box;
+  text-align: right;
+  padding-right: 6px;
+  font-family: var(--font-timer);
+  font-size: 20px;
+  color: var(--ink);
+}
+.rm {
+  --quiet: transparent;
+  width: 34px;
+  height: 34px;
+  color: var(--ink-3);
+}
+.rm svg {
+  width: 16px;
+  height: 16px;
+}
+.err {
+  margin-top: 8px !important;
+  font-size: 12.5px;
+  color: var(--seal);
+}
+.offs-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  margin-top: 8px;
+}
+.offs-add > * {
+  grid-area: 1 / 1;
+}
+.offs-add > .err {
+  margin: 0 !important;
+}
+.add {
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  min-height: var(--h-control);
+  padding-block: 4px;
+  white-space: normal;
+  text-wrap: balance;
+}
+/* keeps its room */
+.add[data-away] {
+  visibility: hidden;
+}
+.offs-foot {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  margin-top: 16px;
+  align-items: start;
+}
+
+/* ----------------------------------------------------------- rhythm */
+.cues {
+  display: flex;
+  flex-direction: column;
+  margin-top: 8px;
+}
+.cues .row-click {
+  margin-block: 2px;
+}
+.glyph {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: var(--r-field);
+  display: grid;
+  place-items: center;
+  background: var(--well);
+  color: var(--accent);
+}
+.glyph svg {
+  width: 20px;
+  height: 20px;
+}
+.note {
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--ink-3);
+  border-left: 3px solid var(--line-2);
+  padding-left: 10px;
+}
+.cues + .note {
+  margin-top: 6px !important;
+}
+.rhythm-opts {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  transition: opacity var(--t-micro) linear;
+}
+.rhythm-opts .hint,
+.win-ctl .hint {
+  margin-bottom: 8px;
+}
+.num-hint {
+  margin-top: 6px !important;
+  margin-bottom: 0 !important;
+}
+.notes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 14px;
+}
+.warn {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 8px 10px;
+  border-radius: var(--r-field);
+  background: var(--warn-bg);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.warn svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin-top: 1px;
+  color: var(--warn);
+}
+/* rhythm aids v2: per-aid settings and window */
+.aid-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 0;
+  border-top: 1px solid var(--line);
+  margin-top: 16px;
+}
+.aid-body h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.aid-body > .hint {
+  margin-top: -6px;
+}
+.aid-body .row:not(.row-click) {
+  padding: 2px 0;
+}
+.aid-ctl {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+}
+.aid-sub {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-left: 12px;
+  border-left: 3px solid var(--line-2);
+}
+.shapes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.shape-btn {
+  --nw: 13px;
+  --nh: 22px;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+}
+/* the timer's own ground in every state, so the shape reads as it will run */
+.shape-btn {
+  background-image: linear-gradient(var(--t-ground) 0 0);
+}
+.shape-btn .cue-shape {
+  display: block;
+  position: static;
+}
+.shape-btn
+  .cue-shape:is(
+    [data-shape="disc"],
+    [data-shape="ring"],
+    [data-shape="diamond"],
+    [data-shape="chevron"],
+    [data-shape="star"]
+  ) {
+  --nw: 20px;
+  --nh: 20px;
+}
+.shape-btn .cue-shape[data-shape="bar"] {
+  --nw: 6px;
+}
+.win-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.wchip {
+  height: var(--h-control);
+  padding: 0 14px;
+  font-size: var(--fs-control);
+  font-weight: 700;
+}
+.win-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 10px;
+  margin-top: 12px;
+}
+.win-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.win-field .hint {
+  margin: 0 !important;
+}
+/* one box per field, the colon inside it: `:90` reads as the centiseconds
+   it is, at a fixed width (nothing shifts while typing) */
+.win-in {
+  display: inline-flex;
+  align-items: center;
+  width: 76px;
+  height: var(--h-control);
+  padding: 0 8px 0 10px;
+  font-weight: 700;
+}
+.win-in i {
+  color: var(--ink-3);
+  font-style: normal;
+  font-size: 16px;
+}
+.win-in input {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-num);
+  font-size: 16px;
+  font-weight: 700;
+  font-feature-settings: "tnum";
+  text-align: center;
+}
+.win-in[data-invalid] input {
+  color: var(--seal);
+}
+.win-arrow {
+  width: 18px;
+  height: 18px;
+  margin-bottom: 10px;
+  fill: none;
+  stroke: var(--ink-3);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* the saved pair keeps its room while the reason stands there; two lines of
+   it are no taller than the pair */
+.win-say {
+  display: grid;
+  align-items: center;
+}
+.win-say > * {
+  grid-area: 1 / 1;
+}
+.win-label[data-away] {
+  visibility: hidden;
+}
+.field-err {
+  margin: 0 !important;
+  font-size: 12.5px;
+  line-height: 1.2;
+  color: var(--seal);
+}
+.win-view {
+  margin-top: 12px;
+}
+.win-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.win-label svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: var(--ink-3);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.win-label small {
+  margin-left: 6px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--ink-3);
+}
+.win-vis {
+  position: relative;
+  height: 14px;
+  margin-top: 8px;
+  border-radius: 7px;
+  background: var(--well);
+  overflow: hidden;
+}
+.win-vis i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.win-vis b {
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--ink);
+}
+.win-ticks {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+.win-view .hint {
+  margin-top: 8px !important;
+}
+.rhythm-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+@media (max-width: 520px) {
+  .aid-ctl {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+}
+
+/* ------------------------------------------------ status + actions */
+/* The start / stop shortcut on the main button (lib/shortcuts.ts): a
+   keycap at its end, only where a keyboard and pointer are the input. */
+.btn-kbd {
+  display: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .btn-main .btn-kbd {
+    display: inline-grid;
+    place-items: center;
+    /* Esc and the Enter arrow take the same room, so the label stays put */
+    width: 36px;
+    height: 22px;
+    margin-inline-start: 4px;
+    border-radius: var(--r-item);
+    border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+    color: inherit;
+    font: inherit;
+    font-size: 11.5px;
+    font-weight: 700;
+    opacity: 0.75;
+  }
+}
+/* The dock follows the card edges at every width. The fixed viewport
+   includes a desktop scroller's track, the cards do not. */
+.start-dock {
+  --available: calc(100% - var(--setup-scrollbar, 0px));
+  --edge: max(24px, (var(--available) - 632px) / 2);
+  position: fixed;
+  z-index: 32;
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  left: max(var(--edge), env(safe-area-inset-left, 0px) + 10px);
+  right: calc(
+    var(--setup-scrollbar, 0px) +
+      max(var(--edge), env(safe-area-inset-right, 0px) + 10px)
+  );
+  display: flex;
+  container-type: inline-size;
+  gap: 8px;
+  padding: 7px;
+  background: var(--surf);
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  box-shadow: var(--shadow-pop);
+}
+.start-dock .btn {
+  height: var(--h-main);
+}
+.start-dock .btn-main {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-main);
+  text-wrap: balance;
+  white-space: normal;
+  line-height: 1.25;
+}
+@container (max-width: 470px) {
+  /* The Japanese label stays on one line down to 360 px. */
+  .start-dock .btn-main {
+    padding: 0 8px;
+    font-size: var(--fs-control);
+  }
+  .start-dock .tracker-quick {
+    width: var(--h-main);
+    padding: 0;
+  }
+  .tracker-quick span,
+  .start-dock .btn-kbd {
+    display: none;
+  }
+}
+@container (max-width: 314px) {
+  .start-dock .btn-main {
+    font-size: 13.5px;
+  }
+  .start-dock .btn-main svg {
+    display: none;
+  }
+}
+@media (max-width: 599.98px) {
+  .start-dock {
+    --edge: 16px;
+  }
+}
+@media (min-width: 960px) {
+  .start-dock {
+    left: max(24px, (var(--available) - 1144px) / 2 + 24px);
+    width: min(632px, var(--available) - 328px);
+    right: auto;
+  }
+}
+.setup-scroll:has(.start-dock),
+html:has(.start-dock) {
+  scroll-padding-bottom: 106px;
+}
+.setup-cols > .app {
+  padding-bottom: 102px;
+}
+.swap {
+  display: inline-grid;
+}
+/* One label at a time: the old one is gone in the frame the new one starts. */
+.swap > span {
+  grid-area: 1 / 1;
+  text-align: center;
+  transition: opacity var(--t-micro) linear;
+}
+.swap > span[data-on="false"] {
+  visibility: hidden;
+  opacity: 0;
+  transition: none;
+}
+.spin {
+  display: inline-flex;
+}
+.spin[data-spin="true"] {
+  animation: spin-once 700ms var(--ease-out) 1;
+}
+@keyframes spin-once {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ------------------------------------------------------ calibration */
+.calibration {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  justify-items: center;
+}
+.calibration > * {
+  max-width: 100%;
+}
+.calib-ctl {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: clamp(6px, 2vw, 16px);
+  width: 100%;
+}
+.calib-ctl output {
+  color: var(--ink);
+  font-size: clamp(18px, 5vw, 24px);
+  text-align: center;
+  min-width: 6em;
+  max-width: 100%;
+}
+.frame-presets {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+.frame-presets .seg {
+  min-width: 0;
+  max-width: 100%;
+  height: auto;
+  min-height: var(--h-control);
+}
+.frame-presets .seg button {
+  min-width: 0;
+  padding: 0 8px;
+  white-space: normal;
+  text-wrap: balance;
+}
+.foot {
+  /* Only the part of the silhouette over the column needs extra scroll
+     room. MascotStage already credits the dock and page padding above. */
+  padding: 2px 4px var(--mascot-room, 0px);
+}
+.foot-guide {
+  margin-top: 12px;
+  max-width: 100%;
+  height: auto;
+  min-height: var(--h-control);
+  padding-block: 4px;
+  white-space: normal;
+  text-wrap: balance;
+}
+.foot p {
+  font-size: var(--fs-hint);
+  line-height: var(--lh-hint);
+  color: var(--ink-3);
+}
+
+/* -------------------------------------------- phone width (< 600 px) */
+@media (max-width: 599.98px) {
+  .app {
+    padding: 16px 16px 32px;
+  }
+  .app .card {
+    padding-block: 16px;
+  }
+  .brand {
+    font-size: 22px;
+  }
+  .lang-label,
+  .lang .chev-s {
+    display: none;
+  }
+  .lang-btn {
+    width: var(--h-control);
+    padding: 0;
+  }
+  .sync-actions {
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .sync-actions .chip-room {
+    order: 0;
+  }
+  .sync-actions .btn {
+    order: 1;
+  }
+  .sync-actions .status {
+    order: 2;
+    flex: 1 0 100%;
+    align-items: start;
+  }
+  .frame-presets {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .frame-presets .seg {
+    width: 100%;
+  }
+  .frame-presets .seg button {
+    padding: 0;
+    font-size: clamp(11px, 3.2vw, 13px);
+    letter-spacing: 0;
+  }
+  .guide .tiles {
+    grid-template-columns: 1fr;
+    gap: 0;
+    background: var(--surf);
+    border: 1px solid var(--line);
+    border-radius: var(--r-card);
+    box-shadow: var(--shadow-card);
+  }
+  .guide .tiles .tile {
+    padding-inline: 16px;
+    background: none;
+    border: 0;
+    box-shadow: none;
+    border-radius: 0;
+  }
+  .guide .tiles .tile + .tile {
+    border-top: 1px solid var(--line);
+  }
+  .fonts {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .orow {
+    grid-template-columns: 24px minmax(0, 1fr) auto 34px;
+  }
+  .orow .sec {
+    display: none;
+  }
+  .offs-foot {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  .row .sel {
+    min-width: 120px;
+    max-width: 52vw;
+  }
+}
+
+/* ------------------------------------------- side column (from 960 px)
+   A wide setup screen (previewDock.ts SIDE_MIN_PX): the
+   controls column keeps its 680 px and a side column to its right holds the
+   one live preview at its top, sticky, so every edit shows without the
+   pinned strip. Below 960 px both wrappers are boxless and the side column
+   is gone: the screen is the single column above. The pair is centred; the
+   side column is the rest of the width, 280 to 464 px. */
+.setup-cols,
+.preview-slot,
+.preview-host {
+  display: contents;
+}
+.setup-side {
+  display: none;
+}
+@media (min-width: 960px) {
+  .setup-cols {
+    display: flex;
+    justify-content: center;
+  }
+  .setup-cols > .app {
+    flex: 0 1 680px;
+    min-width: 0;
+    margin: 0;
+  }
+  .setup-side {
+    display: block;
+    flex: 0 0 clamp(280px, 100% - 680px, 464px);
+    padding: 22px 24px 28px 0;
+  }
+  /* level with the brand at the top of the scroll, and stays there */
+  .setup-side .stage-slot {
+    position: sticky;
+    top: 22px;
+    margin-top: 0;
+  }
+}
+
+/* ---------------------------------------------------------- Nanaho's column
+   Only with her assets in the build and the setting on (data-mascot), so
+   builds without her and the hidden setting keep the centred column. Here,
+   not in the mascot chunk: the layout never reflows when that chunk loads.
+
+   Base height is 40% of the window height, capped at 378 px.
+   Limit the height used in that calculation to 1.4 times the window
+   width (2.2 below 600 px) to leave room for controls.
+   Landscape (a short, wide window: a phone on its side, a tablet, a short
+   desktop window): where the room beside the column holds more of her
+   than that, she takes it (--mascot-beside: the tallest she can be with
+   her hands still clear of the column), up to 0.75 of the window's height
+   and the same cap, so she stands beside the controls, not over them. A
+   short landscape screen without that room (a phone on its side, 500 px
+   tall or less) keeps her at 0.55 of its height at least (--mascot-floor)
+   in the corner, over the column's edge, instead of a figure of 40 %.
+   Recalculate the same layout after rotation.
+
+   Her silhouette intercepts pointers inside her outline at every width
+   while leaving controls beside her outline usable and wheel / touch
+   scrolling unobstructed. She stands on the dock
+   if it reaches her shoes, otherwise on the window edge. The end of the
+   scroll keeps enough room to move every control above her.
+
+   --mascot-inset-on (0 by default, 1 to turn it on) is the one switch for
+   the alternative that keeps every control at least half clear at every
+   scroll position: where her widest part (her hands, 0.368 of her height
+   left of her box's right edge, which stands 2 px from the scrollbar)
+   reaches past the column's natural margin, the cards' right padding
+   grows by the difference (--mascot-inset), less
+   --mascot-allow: how far her hands may reach over the controls. Only what
+   holds controls is inset. Tiles and text keep their width. By default
+   the extra scroll room keeps controls reachable without an inset.
+   The layout follows the setting so a temporary absence never shifts
+   the controls. */
+.setup-scroll[data-mascot] {
+  --mascot-share: 0.4;
+  --mascot-inset-on: 0;
+  --mascot-allow: 40px;
+  /* The figure is fixed to the window. Account for the column's frame
+     width and right offset when the scroller is narrower. */
+  --mascot-vw: calc(100vw - var(--setup-scrollbar, 0px));
+  /* a landscape notch / Dynamic Island (viewport-fit=cover): she stands
+     clear of it (mascot.css) */
+  --mascot-safe-r: env(safe-area-inset-right, 0px);
+  --mascot-frame: var(--mascot-vw);
+  --mascot-off: 0px;
+  --mascot-base: calc(
+    var(--mascot-share) * min(100vh, 945px, 1.4 * var(--mascot-vw))
+  );
+  /* the column is at most 680 px with 24 px side padding (above) */
+  --mascot-pad: 24px;
+  --mascot-side: calc(
+    max(0px, (var(--mascot-frame) - 680px) / 2) + var(--mascot-pad)
+  );
+  --mascot-beside: calc(
+    (var(--mascot-side) + var(--mascot-off) - var(--mascot-safe-r) - 2px) /
+      0.368
+  );
+  --mascot-floor: 0px;
+  --mascot-h: max(
+    var(--mascot-base),
+    var(--mascot-floor),
+    min(var(--mascot-beside), 0.75 * 100vh, var(--mascot-share) * 945px)
+  );
+  --mascot-inset: calc(
+    var(--mascot-inset-on) *
+      max(
+        0px,
+        var(--mascot-h) * 0.368 + 2px + var(--mascot-safe-r) -
+          var(--mascot-allow) - var(--mascot-off) - var(--mascot-side)
+      )
+  );
+  --mascot-card-pad: 20px;
+}
+@media (max-width: 599.98px) {
+  .setup-scroll[data-mascot] {
+    --mascot-base: calc(
+      var(--mascot-share) * min(100vh, 945px, 2.2 * var(--mascot-vw))
+    );
+    --mascot-pad: 16px; /* the phone padding above */
+    --mascot-card-pad: 16px;
+  }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .setup-scroll[data-mascot] {
+    --mascot-floor: calc(0.55 * 100vh);
+  }
+}
+/* The side column (from 960 px): she stands in it, below the preview. The
+   room beside the controls is the side column and the margin right of it
+   (the pair is centred). Her height keeps her clear of the tallest preview
+   (its top inset, 232 px height and a 16 px gap). Her bubble's bottom
+   sits at 0.76 of her height and it may grow 100 px up (three
+   lines and its padding), so h <= (room - 100 px) / 0.76. Its width stops
+   short of the controls column (--mascot-bubble-max). A window too short for
+   a 180 px figure there (below 530 px) has no room for her: she gives way
+   (absent, mascotModel SETUP_FITS_QUERY), never the preview. */
+@media (min-width: 960px) {
+  .setup-scroll[data-mascot] {
+    --side-top: calc(22px + var(--top-edge, 0px));
+    --side-clear: calc(100vh - var(--side-top) - 232px - 16px);
+    --side-w: clamp(280px, var(--mascot-frame) - 680px, 464px);
+    --mascot-side: calc(
+      var(--mascot-frame) -
+        max(0px, (var(--mascot-frame) - 680px - var(--side-w)) / 2) -
+        min(680px, var(--mascot-frame) - var(--side-w)) + var(--mascot-pad)
+    );
+    --mascot-h: min(
+      var(--side-clear),
+      (var(--side-clear) - 100px) / 0.76,
+      max(
+        var(--mascot-base),
+        var(--mascot-floor),
+        min(var(--mascot-beside), 0.75 * 100vh, var(--mascot-share) * 945px)
+      )
+    );
+    /* her box's right edge stands 2 px in, the bubble's right edge 0.8 of
+       her width (0.376 of her height) left of it */
+    --mascot-bubble-max: calc(
+      var(--mascot-side) - var(--mascot-safe-r) - 16px - 0.3 * var(--mascot-h)
+    );
+  }
+}
+@media (min-width: 960px) and (max-height: 529.98px) {
+  .setup-scroll[data-mascot] {
+    --mascot-h: 0px;
+  }
+}
+/* Too narrow for her (MASCOT_MIN_WIDTH): she is absent, no room kept. */
+@media (max-width: 339.98px) {
+  .setup-scroll[data-mascot] {
+    --mascot-h: 0px;
+  }
+}
+/* the tiles hold no control (and the synced clock must not truncate) */
+.setup-scroll[data-mascot] .app .card:not(.tile) {
+  padding-right: calc(var(--mascot-card-pad) + var(--mascot-inset));
+}
+/* ------------------------------------------------------- summary rows */
+.summary-row {
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr) 16px;
+  gap: 12px;
+  align-items: center;
+  min-height: var(--h-row);
+  color: var(--ink-3);
+}
+.summary-row svg {
+  width: 16px;
+  height: 16px;
+  transform: rotate(-90deg);
+}
+.summary-value {
+  font-size: var(--fs-hint);
+  text-align: end;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.summary-value .num {
+  white-space: nowrap;
+}
+.tools-card .summary-row {
+  min-height: 52px;
+}
+@media (max-width: 479.98px) {
+  .summary-row {
+    grid-template-columns: minmax(0, 1fr) 16px;
+    gap: 2px 10px;
+  }
+  .summary-value {
+    text-align: start;
+  }
+  .summary-row svg {
+    grid-column: 2;
+    grid-row: 1 / 3;
+  }
+}
+
+/* ------------------------------------------------------- practice */
+.card.practice-entry {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+  background: linear-gradient(115deg, var(--pick), var(--surf) 60%);
+}
+.practice-entry .card-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.practice-badge {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--r-item);
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.practice-badge svg {
+  width: 21px;
+  height: 21px;
+}
+.practice-entry .hint {
+  color: var(--ink-2);
+}
+.practice-entry .btn {
+  flex: none;
+}
+@media (max-width: 520px) {
+  .card.practice-entry {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+}
+
+/* ------------------------------------------------------- setup sheets */
+/* the scrim, and the box that places the panel on it (Sheet.tsx) */
+.setup-sheet {
+  position: fixed;
+  inset: 0;
+  pointer-events: auto;
+  z-index: var(--z-modal);
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  max-height: 100dvh;
+  box-sizing: border-box;
+  padding: 24px;
+  overflow: hidden;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  color: var(--ink-2);
+  background: var(--scrim);
+  animation: fade-in var(--t-state) linear;
+}
+.sheet-panel {
+  --sheet-pad: 24px;
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 660px);
+  max-height: min(100%, 860px);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sheet);
+  background: var(--surf);
+  box-shadow: var(--shadow-pop);
+  outline: none;
+  animation: sheet-enter var(--t-state) var(--ease-out);
+}
+@keyframes sheet-enter {
+  from {
+    opacity: 0;
+    transform: translateY(var(--sheet-shift, 12px));
+  }
+}
+.sheet-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 14px var(--sheet-pad);
+}
+.sheet-done {
+  --quiet: var(--pick);
+  flex: none;
+}
+.sheet-body {
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overscroll-behavior-x: none;
+  padding: 16px var(--sheet-pad) 24px;
+  border-top: 1px solid var(--line);
+  scroll-padding-block: 12px;
+}
+.sheet-body .look {
+  padding-top: 0;
+}
+.sheet-body .seg {
+  min-width: 0;
+  max-width: 100%;
+  height: auto;
+  min-height: var(--h-control);
+}
+.sheet-body .seg button {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.sheet-preview {
+  flex: none;
+  padding: 0 var(--sheet-pad) 14px;
+}
+.sheet-preview .stage-slot {
+  margin: 0;
+}
+.sheet-preview .stage {
+  height: clamp(88px, 16dvh, 130px);
+}
+.preview-slot:empty {
+  display: block;
+  height: var(--stage-space, 0px);
+}
+/* the card keeps the preview's room, its 12 px margin included, while a
+   sheet has it and until it is laid out again (previewDock.ts) */
+.card .preview-slot[data-hold] {
+  display: flow-root;
+  height: auto;
+  min-height: calc(var(--stage-space) + 12px);
+}
+/* and Chrome does not scroll after the preview on its way back */
+body:has(.preview-slot[data-hold]) {
+  overflow-anchor: none;
+}
+.region-list {
+  display: grid;
+  margin-top: 12px;
+  gap: 6px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+}
+.region {
+  min-height: 46px;
+  padding: 8px 40px 8px 14px;
+  text-align: start;
+  line-height: 1.35;
+}
+.region[aria-checked="true"] {
+  font-weight: 700;
+}
+@media (max-width: 599.98px) {
+  .setup-sheet {
+    align-items: end;
+    padding: max(12px, env(safe-area-inset-top, 0px)) 0 0;
+  }
+  .sheet-panel {
+    --sheet-pad: 18px;
+    --sheet-shift: 100%;
+    max-height: 100%;
+    border-radius: var(--r-sheet) var(--r-sheet) 0 0;
+    animation-duration: var(--t-sheet);
+  }
+  .sheet-body {
+    padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  }
+  .region-list {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-height: 480px) {
+  .setup-sheet {
+    padding-block: 6px;
+  }
+  .sheet-head {
+    padding-block: 6px;
+  }
+  .sheet-preview {
+    padding-bottom: 6px;
+  }
+}

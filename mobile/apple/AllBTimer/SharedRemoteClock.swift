@@ -1,71 +1,261 @@
-import Foundation
 import Combine
+import Foundation
+import NanahoCoreC
+import os
+import SwiftUI
+#if os(iOS)
+import UIKit
+#elseif os(macOS)
+import AppKit
+#endif
+
+/// Process-unique monotonic identifier for clock sources (``SharedRemoteClock``
+/// instances and injected snapshot clocks) so ``PracticeRoundTime`` only applies
+/// a ``ClockSnapshot`` that shares its monotonic origin.
+enum ClockSourceID {
+    private static let counter = OSAllocatedUnfairLock<UInt64>(initialState: 0)
+    static func next() -> UInt64 {
+        counter.withLock {
+            $0 &+= 1
+            return $0
+        }
+    }
+}
+
+/// One atomic reading of the disciplined clock: the monotonic instant, the
+/// raw UTC reading from one immutable clock model at that instant, the manual
+/// calibration lead, the clock revision that produced it, and the source id
+/// identifying its monotonic origin.
+struct ClockSnapshot: Equatable, Sendable {
+    let monoNs: Int64
+    let rawUtcNs: Int64
+    let calibrationMs: Int64
+    let revision: UInt64
+    let sourceID: UInt64
+
+    /// Calibrated display clock reading in milliseconds (unsnapped, for cues).
+    @inline(__always) var displayMs: Double {
+        Double(rawUtcNs) / 1e6 + Double(calibrationMs)
+    }
+
+    /// Frame-grid decision at `fps` derived from this exact snapshot.
+    @inline(__always) func frameTick(fps: Int64) -> NanahoFrameTick {
+        NanahoCore.frameTick(utcNs: rawUtcNs, leadMs: calibrationMs, fps: fps)
+    }
+}
 
 /// Single source of truth for "what time is it, disciplined to true UTC"
 /// for the entire Apple app.
 ///
-/// Every timer surface (setup screen read-out, PiP card, fullscreen mode)
-/// subscribes to `nowUtcMs` here. Do not create a second clock loop in
-/// another view — that would re-introduce the per-surface drift the
-/// Android `SharedRemoteClock` explicitly fixed.
+/// Every timer surface reads this one disciplined clock: the self-driven
+/// render loops (PiP card, macOS overlay) through ``frameTick(fps:)`` on the
+/// frame grid, SwiftUI text (setup tile and preview, fullscreen)
+/// through ``live``. Do not create a second clock in another view - that
+/// would re-introduce the per-surface drift the Android `SharedRemoteClock`
+/// explicitly fixed.
+///
+/// Time sync is the shared core's engine (docs/core-contracts.md section 10,
+/// ``SyncEngine``) driven by ``SyncDriver`` on its own threads; this object
+/// keeps the host half: the render model copy, the published status, warm-cache
+/// persistence and the lifecycle hooks (resume, zone change, region change).
+///
+/// This object publishes only slow state (sync status, re-sync flag), so a
+/// view that shows the sync chip does not redraw per frame. The per-frame
+/// value lives on ``live``, whose loop runs only while a visible surface
+/// asks for it.
 @MainActor
 final class SharedRemoteClock: ObservableObject {
     static let shared = SharedRemoteClock()
 
-    @Published private(set) var nowUtcMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
-    @Published private(set) var status: SyncStatus = .unsynced
+    /// Posted on the main queue when the display clock may have moved under a
+    /// sleeping render loop (a sync round landed, calibration changed): the
+    /// PiP and macOS overlay loops cancel their pending wake and re-tick, so
+    /// they stay on the grid (contracts section 9, re-alignment).
+    static let didRealign = Notification.Name("NanahoTimer.clockRealign")
+
+    private nonisolated static let log = Logger(subsystem: "com.nanahotimer", category: "NanahoSync")
+
+    /// Per-frame display instant for SwiftUI text surfaces, demand-driven.
+    let live: LiveClock
+
+    /// Unique identifier for this clock instance's monotonic/UTC domain.
+    nonisolated let sourceID: UInt64
+
+    /// Atomic snapshot closure for worker queues and cue drivers: captures one
+    /// `(model, calibrationMs, revision)` copy and evaluates it at one monotonic
+    /// instant without touching the main actor or the engine lock.
+    nonisolated let snapshotSource: @Sendable () -> ClockSnapshot
+
+    /// Current revision closure for ``FrameGridScheduler`` workers/deliveries.
+    nonisolated let revisionSource: @Sendable () -> UInt64
+
+    /// ``frameTick(fps:)`` as a closure for a ``FrameGridScheduler`` worker
+    /// queue: it reads the model copy and the lock-boxed calibration, so it
+    /// never needs the main actor.
+    nonisolated let frameTickSource: @Sendable (Int64) -> NanahoFrameTick
+
+    @Published private(set) var status: SyncStatus
     @Published private(set) var bundledFontAvailable: Bool = false
-    /// True while a user-initiated re-sync round is in flight. The
-    /// setup screen disables the Re-sync button off this flag —
-    /// without serialization, button taps would spawn unbounded
-    /// concurrent sync Tasks, and interleaved rounds could hand the
-    /// disciplined clock out-of-order observations (see
-    /// ``DisciplinedClock``'s stale-sample guard for the crash this
-    /// would produce).
+    /// True while a manual round (Re-sync button, region change) is in
+    /// flight: the engine's `manual_busy`. The setup screen disables the
+    /// Re-sync button off it; the engine itself ignores a second request.
     @Published private(set) var isResyncing: Bool = false
 
-    private let clock: DisciplinedClock
-    private let ntp: NTPClient
-    private var tickTask: Task<Void, Never>?
-    private var syncTask: Task<Void, Never>?
+    private struct ClockState: Sendable {
+        var model: NanahoClockModel
+        var calibrationMs: Int64 = 0
+        var revision: UInt64 = 0
+    }
+
+    /// Serialises every engine call (the driver thread and the short calls
+    /// below); never held across I/O.
+    private nonisolated let engineLock: NSLock
+    private nonisolated let engine: SyncEngine
+    /// Immutable copy of the engine's clock model paired with the manual
+    /// calibration lead and a monotonic revision counter, replaced atomically
+    /// after each sync round or calibration edit. Render reads take this box
+    /// (a few ns) and the pure core read, never the engine or its lock.
+    private nonisolated let state: OSAllocatedUnfairLock<ClockState>
+    let driver: SyncDriver
+    private nonisolated let monoNow: @Sendable () -> Int64
+    private let wallNow: @Sendable () -> Int64
+    #if os(iOS)
+    private(set) lazy var use = ClockUse(park: { [driver] in driver.park() }, awake: { [weak self] in self?.onDeviceAwake() })
+    #endif
+    /// Bumped on every status publish, so the deferred slew-end refresh never
+    /// overwrites a newer status.
+    private var statusGeneration = 0
     private var started = false
-    private var coldStartPool: String = SharedRemoteClock.fallbackProvider
-    /// Non-nil when the user forced a sync region from the setup screen.
-    /// Mirrors the Windows ``AppSettings.sync_region`` escape hatch: the
-    /// override governs the NTP pool ONLY — timer / battle-time math
-    /// always uses the real OS timezone. When set it replaces the
-    /// cold-start pool, the steady-state primary, AND the widen target
-    /// (a forced regional pool keeps mainland users off GFW-blackholed
-    /// hosts even in steady state).
-    private var forcedPool: String?
+    private var tzId: String?
     private var persistCache: (@Sendable (OffsetCache) -> Void)?
-    private var lastPersistMono: UInt64 = 0
-    /// Manual-calibration lead in ms (signed), folded into the published
-    /// `nowUtcMs` before the centisecond snap so every timer surface
-    /// (PiP card, fullscreen, setup tile) shifts together. Default 0 =
-    /// render the disciplined clock unchanged, matching Windows. Sanitised
-    /// on write by `setCalibrationMs`; seeded from `TimerAppModel` on
-    /// bootstrap.
-    private var calibrationMs: Int64 = 0
+    private var observers: [NSObjectProtocol] = []
 
-    private static let primaryProvider = "cloudflare-ntp"
-    private static let fallbackProvider = "auto"
-    // Cross-platform contract — see Python `core/sync.py::MIN_CONSENSUS_SERVERS`.
-    // Cold-start path widens to `auto` when fewer servers agreed within the
-    // falseticker threshold; below this floor the median has nothing to
-    // disagree with and a single low-RTT operator could lock GREEN alone.
-    private static let minConsensusServers = 3
-    /// Persist the offset cache at most this often (in ns).
-    private static let persistIntervalNs: UInt64 = 30_000_000_000
-
-    private init() {
-        // Cross-platform contract: keep these numbers identical to the
-        // Windows launcher (`frame_rate_hz=120, scheduler_bound_ms=0.6`)
-        // and Android SharedRemoteClock so the uncertainty model labels
-        // the same network the same way on every platform.
-        self.clock = DisciplinedClock(frameRateHz: 120.0, schedulerBoundMs: 0.6)
-        self.ntp = NTPClient()
+    init(
+        monoNow: @escaping @Sendable () -> Int64 = { ContinuousMonotonicClock.nowNs() },
+        wallNow: @escaping @Sendable () -> Int64 = { WallClock.nowNs() },
+        awakeNow: @escaping @Sendable () -> Int64 = { AwakeMonotonicClock.nowNs() },
+        probe: UdpProbe = UdpProbe()
+    ) {
+        self.monoNow = monoNow
+        self.wallNow = wallNow
+        let sourceID = ClockSourceID.next()
+        self.sourceID = sourceID
+        let mono = monoNow()
+        let tz = TimeZone.current.identifier
+        let engine = SyncEngine(
+            mono: mono, wall: wallNow(), detected: NanahoCore.selectPoolByTz(tz), forced: -1,
+        )
+        let state = OSAllocatedUnfairLock<ClockState>(initialState: ClockState(model: engine.clock()))
+        let lock = NSLock()
+        self.engineLock = lock
+        self.engine = engine
+        self.state = state
+        self.tzId = tz
+        self.status = SyncStatus(engine.status(mono: mono))
+        self.driver = SyncDriver(engine: engine, lock: lock, mono: monoNow, probe: probe)
+        let sleepWatch = SleepWatch(continuousNs: monoNow, awakeNs: awakeNow)
+        let snapSource: @Sendable () -> ClockSnapshot = {
+            let s = state.withLock { $0 }
+            let mono = monoNow()
+            return ClockSnapshot(
+                monoNs: mono,
+                rawUtcNs: NanahoCore.clockUtcNs(s.model, mono: mono),
+                calibrationMs: s.calibrationMs,
+                revision: s.revision,
+                sourceID: sourceID,
+            )
+        }
+        let revSource: @Sendable () -> UInt64 = { state.withLock { $0.revision } }
+        let source: @Sendable (Int64) -> NanahoFrameTick = { fps in
+            snapSource().frameTick(fps: fps)
+        }
+        self.snapshotSource = snapSource
+        self.revisionSource = revSource
+        self.frameTickSource = source
+        self.live = LiveClock(
+            tick: source,
+            scheduler: FrameGridScheduler(
+                label: "live",
+                snapshot: snapSource,
+                currentRevision: revSource,
+            ),
+        )
         self.bundledFontAvailable = FontLoader.bundledFontAvailable
+        driver.onRound = { [weak self] report in
+            // Driver thread: copy the model first and bump the revision so
+            // every render read sees the round atomically and any in-flight
+            // pre-step frame is recognized as stale, then hop to main for the
+            // published state.
+            let (clock, snapshot, busy) = lock.withLock {
+                (
+                    engine.clock(),
+                    report.persist
+                        ? engine.snapshot(mono: monoNow(), wall: wallNow()) : nil,
+                    engine.manualBusy(),
+                )
+            }
+            state.withLock {
+                $0.model = clock
+                $0.revision &+= 1
+            }
+            Task { @MainActor [weak self] in self?.roundFinished(report, snapshot: snapshot, manualBusy: busy) }
+        }
+        // Driver thread, before every poll and before replies reach the
+        // engine: a device sleep since the last check goes to the engine at
+        // once with the wake instant (contracts 10.1), which reads HOLDOVER
+        // with the sleep in its bound, refuses replies to requests sent before
+        // it and queues a round, before the driver plans its next Send.
+        driver.beforeStep = { [weak self, weak driver] in
+            guard let driver, let resume = sleepWatch.check() else { return }
+            let result = lock.withLock { () -> (NanahoSyncStatus, Bool)? in
+                guard driver.onResume(sleptNs: resume.sleptNs, atMono: resume.atMono) else { return nil }
+                return (engine.status(mono: monoNow()), engine.manualBusy())
+            }
+            guard let (status, busy) = result else { return }
+            Self.log.info("resume after \(Double(resume.sleptNs) / 1e9, format: .fixed(precision: 1)) s of sleep; re-syncing")
+            Task { @MainActor [weak self] in self?.resumed(status, manualBusy: busy) }
+        }
+    }
+
+    /// One atomic reading of the clock model, monotonic instant, calibration
+    /// lead and revision, from any thread.
+    nonisolated func snapshot() -> ClockSnapshot {
+        snapshotSource()
+    }
+
+    /// Monotonic revision bumped on every clock model swap or calibration edit.
+    nonisolated var revision: UInt64 {
+        state.withLock { $0.revision }
+    }
+
+    /// The frame-grid decision for a render loop at `fps`, from any thread:
+    /// reads the clock model copy at call time, never a value published on
+    /// the main actor.
+    nonisolated func frameTick(fps: Int64) -> NanahoFrameTick {
+        frameTickSource(fps)
+    }
+
+    /// The raw disciplined reading (UTC ns) at monotonic `mono`, from any
+    /// thread.
+    nonisolated func utcNs(mono: Int64? = nil) -> Int64 {
+        let s = state.withLock { $0 }
+        return NanahoCore.clockUtcNs(s.model, mono: mono ?? monoNow())
+    }
+
+    /// The manual-calibration lead (ms) as currently applied, from any thread.
+    nonisolated var calibrationLeadMs: Int64 { state.withLock { $0.calibrationMs } }
+
+    /// The current display instant (calibrated, centisecond-snapped) for a
+    /// one-off read, from any thread.
+    nonisolated func displayNowUtcMs() -> Int64 {
+        let snap = snapshot()
+        return Self.displayUtcMs(rawUtcNs: snap.rawUtcNs, calibrationMs: snap.calibrationMs)
+    }
+
+    /// The clock moved under any sleeping render loop: re-tick them now.
+    private func realign() {
+        live.realign()
+        NotificationCenter.default.post(name: Self.didRealign, object: self)
     }
 
     /// One-shot configuration for warm start + regional pool. Must be
@@ -79,225 +269,277 @@ final class SharedRemoteClock: ObservableObject {
         persist: (@Sendable (OffsetCache) -> Void)?,
     ) async {
         guard !started else { return }
-        coldStartPool = NTPClient.selectPoolByTz(tzId)
-        forcedPool = syncRegion.forcedPoolFamily
+        self.tzId = tzId
         persistCache = persist
-        if let seedCache, await clock.seedFromCache(seedCache) {
-            self.status = await clock.status()
+        let mono = monoNow()
+        let (seeded, clock, newStatus) = engineLock.withLock {
+            driver.setRegion(
+                detected: NanahoCore.selectPoolByTz(tzId), forced: NanahoCore.forcedFamily(syncRegion.rawValue),
+            )
+            let seeded = seedCache.map { engine.seed($0, mono: mono, wall: wallNow()) } ?? false
+            return (seeded, engine.clock(), engine.status(mono: mono))
+        }
+        if seeded {
+            state.withLock {
+                $0.model = clock
+                $0.revision &+= 1
+            }
+            publish(newStatus)
+            realign()
         }
     }
 
-    /// Apply a user-selected sync-region override mid-session and fire
-    /// an immediate re-sync against the newly-forced pool. ``detect``
-    /// clears the override and returns to timezone-based selection.
+    /// Apply a user-selected sync-region override mid-session: the engine
+    /// starts a round against the new pool at once. ``detect`` clears the
+    /// override and returns to timezone-based selection.
     func setSyncRegion(_ region: SyncRegion) {
-        forcedPool = region.forcedPoolFamily
-        requestImmediateResync()
+        isResyncing = engineLock.withLock {
+            driver.setRegion(detected: NanahoCore.selectPoolByTz(tzId), forced: NanahoCore.forcedFamily(region.rawValue))
+            return engine.manualBusy()
+        }
+        driver.wake()
+    }
+
+    /// OS zone change (travel): refreshes the detected pool. The battle-time
+    /// math follows the zone through `TimerAppModel`, not this.
+    func setTimeZone(_ id: String?) {
+        guard id != tzId else { return }
+        tzId = id
+        driver.clearAddressCache()
+        engineLock.withLock { engine.setDetected(NanahoCore.selectPoolByTz(id)) }
+        driver.wake()
     }
 
     /// Apply the manual-calibration lead in real time. Sanitised here so a
-    /// raw value can never push the lead out of the ±1 s contract. The next
-    /// tick (≤10 ms away) re-publishes `nowUtcMs` with the new lead, so the
-    /// PiP / fullscreen / setup surfaces shift immediately. Persistence is
-    /// the caller's job (`TimerAppModel` writes UserDefaults).
+    /// raw value can never push the lead out of the ±1 s contract. Every
+    /// render loop re-ticks at once on the moved grid, so the PiP / overlay /
+    /// fullscreen / setup surfaces shift immediately. Persistence is the
+    /// caller's job (`TimerAppModel` writes UserDefaults).
     func setCalibrationMs(_ ms: Int64) {
-        calibrationMs = SessionTimeline.sanitizeCalibrationMs(ms)
+        let sanitized = SessionTimeline.sanitizeCalibrationMs(ms)
+        let changed = state.withLock { s -> Bool in
+            guard s.calibrationMs != sanitized else { return false }
+            s.calibrationMs = sanitized
+            s.revision &+= 1
+            return true
+        }
+        if changed { realign() }
     }
 
     /// Call once early in app startup. Subsequent calls are no-ops.
     func ensureStarted() {
         guard !started else { return }
         started = true
-        tickTask = Task(priority: .userInitiated) { [weak self] in
-            await self?.runTickLoop()
-        }
-        syncTask = Task(priority: .background) { [weak self] in
-            await self?.runSyncLoop()
-        }
+        driver.start()
+        #if os(iOS)
+        use.observe()
+        #elseif os(macOS)
+        observers.append(NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.onDeviceAwake() }
+        })
+        #endif
     }
 
-    /// Triggered by the "Re-sync now" button on the setup screen (and
-    /// by a sync-region change).
-    ///
-    /// Serialized: while one user-initiated round is in flight further
-    /// requests are ignored. Without serialization, button spamming
-    /// would spawn an unbounded Task per tap with ``rounds: 2,
-    /// burstSize: 5`` against all 8 ``auto`` hosts — dozens of
-    /// concurrent rounds whose interleaved observations could reach
-    /// ``DisciplinedClock.applyObservation`` out of monotonic order and
-    /// trap (crash) in the elapsed-time conversion.
-    /// Cross-platform contract: rounds=2, burst=5 matches Python
-    /// sync_service.py and Android SharedRemoteClock.kt. Manual re-sync
-    /// does NOT skip NICT because it is user-initiated (rare) and needs
-    /// the full pool for best accuracy.
-    func requestImmediateResync() {
-        guard !isResyncing else { return }
-        isResyncing = true
-        Task(priority: .userInitiated) { [weak self] in
-            guard let self else { return }
-            let newStatus = await self.ntp.sync(
-                clock: self.clock,
-                providerFamily: self.forcedPool ?? Self.fallbackProvider,
-                rounds: 2,
-                burstSize: 5,
-            )
-            // ``self`` is ``@MainActor``-isolated and the resume of
-            // this Task lands on the main actor's executor, so the
-            // assignment runs on the main thread without an actor hop.
-            self.status = newStatus
-            self.isResyncing = false
+    nonisolated deinit { driver.stop() }
+
+    /// Back from background / sleep. A device sleep is caught by the driver's
+    /// suspend check (HOLDOVER + a round at once, contracts 10.1); an app that
+    /// was only backgrounded (the device stayed awake) re-syncs now when its
+    /// clock went stale (HOLDOVER), otherwise the engine's schedule stands.
+    func onDeviceAwake() {
+        let recovery: (NanahoSyncStatus, Bool)? = driver.resume {
+            engineLock.withLock {
+                let reading = engine.status(mono: monoNow())
+                guard SyncState(code: reading.state) == .holdover else { return nil }
+                if !engine.manualBusy() { engine.requestResync() }
+                return (reading, engine.manualBusy())
+            }
         }
+        if let (status, busy) = recovery {
+            publish(status)
+            isResyncing = busy
+        }
+        // A healthy foreground transition must preserve PiP's queued video.
+        // Sleep and completed recovery rounds post their own realignments.
+        live.realign()
+    }
+
+    /// Triggered by the "Re-sync now" button on the setup screen. The engine
+    /// runs one manual round at a time (`manual_busy`); a tap while one is in
+    /// flight is ignored.
+    func requestImmediateResync() {
+        let accepted = engineLock.withLock {
+            guard !engine.manualBusy() else { return false }
+            engine.requestResync()
+            return true
+        }
+        guard accepted else { return }
+        isResyncing = true
+        manualResyncs.send()
+        driver.wake()
+    }
+
+    /// One per accepted Re-sync press. The rounds the clock starts itself (a resume from
+    /// HOLDOVER, a Sync Region change) raise ``isResyncing`` too but never send here:
+    /// Nanaho's Re-sync intro follows the user's press only.
+    let manualResyncs = PassthroughSubject<Void, Never>()
+
+    /// The setup chip's re-read (every 2 s while the setup screen is looked
+    /// at): a round publishes the status once, but its bound grows until the
+    /// next one (holdover, the drift bound). Only the reading changes: no
+    /// re-align, and a pending slew-end publish still lands.
+    func refreshStatus() {
+        let s = SyncStatus(engineLock.withLock { engine.status(mono: monoNow()) })
+        if s != status { status = s }
     }
 
     // MARK: Private
 
-    private func runTickLoop() async {
-        var lastPublished: Int64 = .min
-        while !Task.isCancelled {
-            let nowNs = await clock.authoritativeUtcNs()
-            let snapped = snapToCentisecond(Int64(nowNs / 1_000_000) + calibrationMs)
-            if snapped != lastPublished {
-                // Direct assignment — this method is ``@MainActor``-
-                // isolated so the write lands on the main thread
-                // without an actor hop. Using ``await MainActor.run``
-                // would submit a job to the main actor's executor on
-                // every centisecond tick (10 ms cadence), adding
-                // measurable scheduling overhead.
-                self.nowUtcMs = snapped
-                lastPublished = snapped
-            }
-            let sleepMs = delayToNextCentisecondMs(rawNowUtcMs: Int64(nowNs / 1_000_000))
-            // Catch ``CancellationError`` explicitly so the loop exits
-            // immediately on Task cancellation. ``try?`` swallowed the
-            // error, allowing one extra ``clock.authoritativeUtcNs()``
-            // call after cancellation before ``Task.isCancelled``
-            // re-evaluated at the top of the loop.
-            do {
-                try await Task.sleep(for: .milliseconds(sleepMs))
-            } catch {
-                return
-            }
-        }
+    private func publish(_ s: NanahoSyncStatus) {
+        status = SyncStatus(s)
+        statusGeneration &+= 1
     }
 
-    private func runSyncLoop() async {
-        var first = true
-        while !Task.isCancelled {
-            let newStatus: SyncStatus
-            if first {
-                // iburst on cold start: 4 packets per host spaced 2 s
-                // apart against the regional subset. Falls back to the
-                // universal `auto` pool whenever the regional subset
-                // fails to produce a Byzantine consensus — that is,
-                // fewer than minConsensusServers agreed within the
-                // falseticker threshold, OR the round landed in
-                // UNSYNCED / RED. With < 3 agreeing servers the median
-                // has no peers to disagree with, so the state machine
-                // could lock GREEN onto a single low-RTT operator.
-                // Self-corrects VPN users whose timezone hint lies.
-                // A user-forced region replaces the tz-detected pool AND
-                // suppresses the widen-to-auto fallback: the override
-                // exists precisely for users whose auto-detection is
-                // wrong (e.g. mainland users who must stay off
-                // GFW-blackholed Google/NIST hosts in the auto union).
-                let startPool = forcedPool ?? coldStartPool
-                var regional = await ntp.sync(
-                    clock: clock,
-                    providerFamily: startPool,
-                    rounds: 1,
-                    burstSize: NTPClient.iburstPacketsPerHost,
-                    intraProbeSpacingMs: NTPClient.iburstIntraProbeSpacingMs,
-                )
-                let weakConsensus = regional.acceptedServerCount < Self.minConsensusServers
-                let needsWiden = regional.state == "UNSYNCED" || regional.state == "RED" || weakConsensus
-                if needsWiden && forcedPool == nil && startPool != Self.fallbackProvider {
-                    regional = await ntp.sync(
-                        clock: clock,
-                        providerFamily: Self.fallbackProvider,
-                        rounds: 1,
-                        burstSize: NTPClient.iburstPacketsPerHost,
-                        intraProbeSpacingMs: NTPClient.iburstIntraProbeSpacingMs,
-                    )
-                }
-                newStatus = regional
-            } else {
-                let uncertainty = status.uncertaintyMs
-                // Steady state honours the forced region too — Windows
-                // semantics: "a forced regional pool keeps mainland
-                // users off GFW hosts even in steady state".
-                let isWidened = uncertainty > 18
-                let provider = forcedPool ?? (isWidened ? Self.fallbackProvider : Self.primaryProvider)
-                let burst = isWidened ? 5 : (uncertainty > 8 ? 4 : 3)
-                // Exclude NICT from the widened path to respect its
-                // ≤ 20 req/hr/client public-pool policy. Cross-platform
-                // contract — matches Python sync_service.py and Android
-                // SharedRemoteClock.kt.
-                let skipHosts = isWidened ? NTPClient.steadyStateSkipHosts : []
-                var primary = await ntp.sync(
-                    clock: clock,
-                    providerFamily: provider,
-                    rounds: 1,
-                    burstSize: burst,
-                    skipHosts: skipHosts,
-                )
-                if primary.state == "UNSYNCED" {
-                    primary = await ntp.sync(
-                        clock: clock,
-                        providerFamily: forcedPool ?? Self.fallbackProvider,
-                        rounds: 1,
-                        burstSize: 5,
-                        skipHosts: NTPClient.steadyStateSkipHosts,
-                    )
-                }
-                newStatus = primary
-            }
-            // Direct assignment — this method is ``@MainActor``-isolated
-            // so the write lands on the main thread without an actor
-            // hop. See ``runTickLoop`` for the same fix.
-            self.status = newStatus
-            await maybePersistOffsetCache(status: newStatus)
-            first = false
-            // Cross-platform sleep ladder — identical values and logic on
-            // Python sync_service.py and Android SharedRemoteClock.kt.
-            // Switches on uncertainty *value* (not state label) so a GREEN
-            // state at 11 ms uncertainty sleeps the same as YELLOW at 11 ms.
-            // At 50 ppm drift floor, 60 s adds only 3 ms of drift — well
-            // under the 12 ms GREEN ceiling. The 15/30/60 s ladder lets
-            // the cellular radio enter idle between polls.
-            let sleepMs: Int = {
-                if newStatus.state == "UNSYNCED" || newStatus.uncertaintyMs > 20 {
-                    return 15_000
-                } else if newStatus.uncertaintyMs > 10 {
-                    return 30_000
-                } else {
-                    return 60_000
-                }
-            }()
-            // Same ``CancellationError`` handling as ``runTickLoop``.
-            do {
-                try await Task.sleep(for: .milliseconds(sleepMs))
-            } catch {
-                return
+    private func resumed(_ s: NanahoSyncStatus, manualBusy: Bool) {
+        publish(s)
+        isResyncing = manualBusy
+        realign()
+    }
+
+    private func roundFinished(_ report: NanahoSyncReport, snapshot: OffsetCache?, manualBusy: Bool) {
+        publish(report.status)
+        isResyncing = manualBusy
+        realign()
+        // The status carries the slew still to land (contracts 10.4); publish
+        // the settled one when the slew ends instead of at the next round.
+        let slewLeftNs = state.withLock { $0.model.slew_end } &- monoNow()
+        if slewLeftNs > 0 {
+            let generation = statusGeneration
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64(slewLeftNs) &+ 1_000_000)
+                guard let self, self.statusGeneration == generation else { return }
+                self.publish(self.engineLock.withLock { self.engine.status(mono: self.monoNow()) })
             }
         }
+        let kind = NanahoCore.roundKindName(report.kind)
+        let family = NanahoCore.familyName(report.family)
+        let s = report.status
+        Self.log.info(
+            "round \(kind, privacy: .public) \(family, privacy: .public) \(NanahoCore.stateName(self.status.state.rawValue), privacy: .public) +/-\(s.uncertainty_ms, format: .fixed(precision: 1)) ms accepted=\(report.accepted) samples=\(report.samples) offset=\(s.last_offset_ms, format: .fixed(precision: 1)) ms",
+        )
+        if let snapshot, let persist = persistCache { persist(snapshot) }
     }
 
-    private func maybePersistOffsetCache(status: SyncStatus) async {
-        if status.state == "UNSYNCED" || status.state == "HOLDOVER" { return }
-        guard let persist = persistCache else { return }
-        let nowMono = ContinuousMonotonicClock.nowNs()
-        if nowMono &- lastPersistMono < Self.persistIntervalNs { return }
-        guard let snapshot = await clock.snapshotCache() else { return }
-        persist(snapshot)
-        lastPersistMono = nowMono
+    /// The published display instant: the shared core floors the reading to
+    /// ms (a negative instant must not truncate toward zero), adds the
+    /// calibration lead and snaps to the centisecond, like every other host.
+    nonisolated static func displayUtcMs(rawUtcNs: Int64, calibrationMs: Int64) -> Int64 {
+        NanahoCore.displayUtcMs(utcNs: rawUtcNs, leadMs: calibrationMs)
+    }
+}
+
+/// The per-frame display instant for SwiftUI text, published only while some
+/// visible surface asks for it (setup tile and preview, iOS
+/// fullscreen), at the fastest rate asked for, on the frame grid. With no demand
+/// the loop does not run at all: a backgrounded app, an app whose only live
+/// surface is the PiP card or the macOS overlay (they drive themselves), or a
+/// setup window behind them costs nothing here.
+@MainActor
+final class LiveClock: ObservableObject {
+    enum Consumer: Hashable, Sendable {
+        case setup
+        case sheet
+        case fullscreen
+        /// Practice introduction step 2 (the player's timer on the display clock).
+        case practiceIntro
     }
 
-    private func snapToCentisecond(_ nowUtcMs: Int64) -> Int64 {
-        ((nowUtcMs + 5) / 10) * 10
+    /// The last rendered frame instant (calibrated, centisecond-snapped).
+    @Published private(set) var nowUtcMs: Int64
+
+    private let tick: @Sendable (Int64) -> NanahoFrameTick
+    private var demand: [Consumer: Int64] = [:]
+    /// Wakes and picks frames off the main thread; only the publish runs
+    /// here.
+    let scheduler: FrameGridScheduler
+    private var running = false
+
+    init(tick: @escaping @Sendable (Int64) -> NanahoFrameTick, scheduler: FrameGridScheduler? = nil) {
+        self.tick = tick
+        self.nowUtcMs = tick(SessionTimeline.overlayFpsDefault).render_ms
+        self.scheduler = scheduler ?? FrameGridScheduler(label: "live", tick: tick)
+        self.scheduler.onFrame = { [weak self] renderMs in self?.publish(renderMs) }
     }
 
-    private func delayToNextCentisecondMs(rawNowUtcMs: Int64) -> Int {
-        let remainder = ((rawNowUtcMs % 10) + 10) % 10
-        return remainder == 0 ? 10 : Int(10 - remainder)
+    /// Rate of the setup screen's live text (synced clock tile, offset
+    /// previews), the Windows `setupLiveRate` rule (`ui/src/lib/liveRate.ts`):
+    /// it is a settings screen, so it never outpaces the timer surface and
+    /// backs off when nobody is looking at it. Focused: the surface rate.
+    /// Visible but not focused (the user is in the game): 1 Hz, or stopped
+    /// while the overlay is up (the overlay is the timer then). Hidden or
+    /// backgrounded: stopped. nil means stopped.
+    nonisolated static func setupRate(fps: Int64, focused: Bool, visible: Bool, overlayActive: Bool) -> Int64? {
+        guard visible else { return nil }
+        if focused { return fps }
+        return overlayActive ? nil : unfocusedSetupHz
+    }
+
+    nonisolated static let unfocusedSetupHz: Int64 = 1
+
+    /// The loop's rate: the fastest grid any consumer asks for, nil when none.
+    var activeFps: Int64? {
+        demand.values.max { nanahoGridRate($0) < nanahoGridRate($1) }
+    }
+
+    /// `fps` nil withdraws the consumer. A change restarts the loop at once.
+    func setDemand(_ consumer: Consumer, fps: Int64?) {
+        guard demand[consumer] != fps else { return }
+        let before = activeFps
+        demand[consumer] = fps
+        if activeFps != before { restart() }
+    }
+
+    func realign() {
+        if running { restart() }
+    }
+
+    private func restart() {
+        guard let fps = activeFps else {
+            if running { scheduler.stop() }
+            running = false
+            return
+        }
+        // Publish the current frame now, so a surface that just appeared (or
+        // a clock that just moved) never shows the instant from when the loop
+        // last ran; the scheduler takes it from there on its own queue.
+        publish(tick(fps).render_ms)
+        scheduler.start(fps: fps)
+        running = true
+    }
+
+    private func publish(_ renderMs: Int64) {
+        if renderMs != nowUtcMs { nowUtcMs = renderMs }
+    }
+}
+
+/// Grid rate of an fps value (core `grid_rate_hz`): 1-99 run their own grid,
+/// anything else the centisecond grid.
+func nanahoGridRate(_ fps: Int64) -> Int64 {
+    (1..<100).contains(fps) ? fps : 100
+}
+
+extension View {
+    /// Ask ``LiveClock`` for frames at `fps` while this view is on screen
+    /// (nil = none). One call site per consumer: two views declaring the same
+    /// consumer would withdraw each other's demand on disappear.
+    func liveClockDemand(_ consumer: LiveClock.Consumer, fps: Int64?) -> some View {
+        task(id: fps) {
+            SharedRemoteClock.shared.live.setDemand(consumer, fps: fps)
+        }
+        .onDisappear {
+            SharedRemoteClock.shared.live.setDemand(consumer, fps: nil)
+        }
     }
 }

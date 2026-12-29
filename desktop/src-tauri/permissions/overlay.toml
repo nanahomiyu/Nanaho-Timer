@@ -1,0 +1,10 @@
+[[set]]
+identifier = "overlay-commands"
+description = "The floating timer: its own size, menu and drag."
+permissions = [
+  "allow-fit-overlay",
+  "allow-set-overlay-region",
+  "allow-open-overlay-menu",
+  "allow-begin-overlay-drag",
+  "allow-overlay-released",
+]

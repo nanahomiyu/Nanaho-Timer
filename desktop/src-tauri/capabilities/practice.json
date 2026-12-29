@@ -1,0 +1,14 @@
+{
+  "identifier": "practice",
+  "description": "Battle Practice: records, shared target window, calibration, round state and close.",
+  "local": true,
+  "windows": [
+    "practice"
+  ],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "common-commands",
+    "practice-commands"
+  ]
+}
